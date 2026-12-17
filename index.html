@@ -1,0 +1,2427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANIMEWATCH - Exclusive 3D Anime Hero Shooter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0b1120; color: #f8fafc;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .font-anime {
+      font-family: 'Chakra Petch', sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    #game-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    /* Speech bubbles projected above enemies */
+    #bubbles-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 12; }
+    .speech-bubble {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      border: 2px solid #ef4444;
+      animation: popBubble 0.18s cubic-bezier(0.2, 1.4, 0.4, 1);
+    }
+    .speech-bubble::after {
+      content: '';
+      position: absolute;
+      left: 50%; bottom: -7px;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 7px solid #ef4444;
+    }
+    @keyframes popBubble {
+      0% { transform: translate(-50%, -85%) scale(0.7); opacity: 0; }
+      100% { transform: translate(-50%, -100%) scale(1); opacity: 1; }
+    }
+    /* Crosshair & hitmarker */
+    #crosshair {
+      position: fixed; left: 50%; top: 50%;
+      width: 24px; height: 24px;
+      transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 20;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: #22d3ee;
+      box-shadow: 0 0 6px rgba(34, 211, 238, 0.9);
+    }
+    #crosshair::before { left: 11px; top: 0; width: 2px; height: 24px; }
+    #crosshair::after { top: 11px; left: 0; height: 2px; width: 24px; }
+    #hitmarker {
+      position: fixed; left: 50%; top: 50%;
+      width: 20px; height: 20px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      pointer-events: none; z-index: 21; opacity: 0;
+      transition: opacity 0.08s ease-out;
+    }
+    #hitmarker::before, #hitmarker::after {
+      content: ''; position: absolute; background: #f87171;
+      box-shadow: 0 0 8px #ef4444;
+    }
+    #hitmarker::before { left: 9px; top: 0; width: 2px; height: 20px; }
+    #hitmarker::after { top: 9px; left: 0; height: 2px; width: 20px; }
+    /* Floating damage popups */
+    #floating-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 18; }
+    .float-dmg {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-family: 'Chakra Petch', sans-serif;
+      font-weight: 800;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+      white-space: nowrap;
+      animation: floatUp 0.75s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+      100% { transform: translate(-50%, -160%) scale(0.9); opacity: 0; }
+    }
+    /* Screen flash overlays */
+    #damage-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15; opacity: 0;
+      background: radial-gradient(circle, transparent 48%, rgba(239, 68, 68, 0.65) 100%);
+      transition: opacity 0.14s ease-out;
+    }
+    #screen-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 44; opacity: 0;
+      background: #ffffff; transition: opacity 0.18s ease-out;
+    }
+    /* Blox Fruits-style Ultimate Cutscene */
+    #ult-cutscene {
+      position: fixed; inset: 0; z-index: 45; pointer-events: none;
+      display: none; overflow: hidden;
+    }
+    #ult-cutscene.active { display: block; }
+    .cine-bar {
+      position: absolute; left: 0; right: 0; height: 15vh;
+      background: #020617; z-index: 3;
+      transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.2, 1);
+    }
+    .cine-bar.top { top: 0; border-bottom: 3px solid var(--ult-color, #22d3ee); }
+    .cine-bar.bottom { bottom: 0; border-top: 3px solid var(--ult-color, #22d3ee); }
+    .ult-radial {
+      position: absolute; inset: -30%;
+      background: radial-gradient(circle, var(--ult-color, #22d3ee) 0%, transparent 55%);
+      opacity: 0.38; z-index: 1;
+      animation: radialPulse 0.45s ease-in-out infinite alternate;
+    }
+    @keyframes radialPulse {
+      from { transform: scale(0.92); opacity: 0.28; }
+      to { transform: scale(1.12); opacity: 0.5; }
+    }
+    .speed-lines {
+      position: absolute; inset: -20%; z-index: 2;
+      background: repeating-linear-gradient(
+        -12deg,
+        transparent 0px,
+        transparent 28px,
+        rgba(255, 255, 255, 0.16) 28px,
+        rgba(255, 255, 255, 0.16) 32px
+      );
+      animation: scrollLines 0.18s linear infinite;
+    }
+    @keyframes scrollLines {
+      from { transform: translateX(0); }
+      to { transform: translateX(-60px); }
+    }
+    .ult-banner {
+      position: absolute; left: -10%; right: -10%; top: 50%;
+      transform: translateY(-50%) rotate(-5deg);
+      background: linear-gradient(90deg, transparent, rgba(2, 6, 23, 0.92) 18%, rgba(2, 6, 23, 0.92) 82%, transparent);
+      border-top: 3px solid var(--ult-color, #22d3ee);
+      border-bottom: 3px solid var(--ult-color, #22d3ee);
+      padding: 18px 0; text-align: center; z-index: 4;
+      box-shadow: 0 0 40px var(--ult-color, #22d3ee);
+      animation: bannerSlam 0.25s cubic-bezier(0.15, 1.3, 0.3, 1);
+    }
+    @keyframes bannerSlam {
+      0% { transform: translateY(-50%) rotate(-5deg) scale(1.35); opacity: 0; }
+      100% { transform: translateY(-50%) rotate(-5deg) scale(1); opacity: 1; }
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: #22d3ee; border-radius: 9999px; }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- World-Projected Speech Bubbles & Floating Damage -->
+  <div id="bubbles-layer"></div>
+  <div id="floating-layer"></div>
+
+  <!-- Feedback Overlays -->
+  <div id="damage-flash"></div>
+  <div id="screen-flash"></div>
+
+  <!-- Blox Fruits-Style Cinematic Ultimate Cutscene -->
+  <div id="ult-cutscene">
+    <div class="ult-radial"></div>
+    <div class="speed-lines"></div>
+    <div class="cine-bar top"></div>
+    <div class="cine-bar bottom"></div>
+    <div class="ult-banner">
+      <div id="ult-kanji" class="font-anime text-2xl sm:text-4xl font-black tracking-widest opacity-90" style="color: var(--ult-color, #22d3ee)">影の嵐</div>
+      <div id="ult-banner-title" class="font-anime text-4xl sm:text-6xl font-black italic text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]">SHADOW STORM</div>
+      <div id="ult-banner-sub" class="font-anime text-xs sm:text-sm tracking-[0.25em] text-slate-200 mt-1">SHINOBI &bull; 4.0s &bull; 1.4x POWER</div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden fixed inset-0 pointer-events-none z-20 p-4 sm:p-5 flex flex-col justify-between">
+    <!-- Top Row -->
+    <div class="flex justify-between items-start gap-2">
+      <!-- Score & Pilot Info -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="glass-panel rounded-xl px-3 sm:px-4 py-2 border-l-4 border-cyan-400">
+          <div class="text-[10px] font-anime text-slate-400">PILOT: <span id="hud-user" class="text-cyan-300">GUEST</span></div>
+          <div id="hud-score" class="text-xl sm:text-2xl font-anime font-bold leading-tight text-white">0</div>
+        </div>
+        <div class="glass-panel rounded-xl px-3 sm:px-4 py-2 border-l-4 border-rose-500">
+          <div class="text-[10px] font-anime text-slate-400">ELIMS</div>
+          <div id="hud-kills" class="text-xl sm:text-2xl font-anime font-bold leading-tight text-rose-400">0</div>
+        </div>
+      </div>
+
+      <!-- Center: Wave / Threat Badge & Active Ultimate Bar -->
+      <div class="flex flex-col items-center gap-2">
+        <div class="glass-panel rounded-xl px-4 py-1.5 border border-white/15 flex items-center gap-3">
+          <span class="font-anime text-sm font-bold text-amber-400">WAVE <span id="hud-wave">1</span></span>
+          <span class="text-slate-600">|</span>
+          <span class="font-anime text-xs text-rose-300">THREAT <span id="hud-threat">LOW</span></span>
+        </div>
+
+        <!-- Active Ultimate Duration Bar -->
+        <div id="active-ult-bar" class="hidden glass-panel rounded-xl px-4 py-2 border-2 border-amber-400 w-60 sm:w-72 shadow-[0_0_20px_rgba(251,191,36,0.45)]">
+          <div class="flex justify-between text-[11px] font-anime font-bold mb-1">
+            <span id="active-ult-name" class="text-amber-300">SHADOW STORM</span>
+            <span id="active-ult-meta" class="text-white">4.0s &bull; 1.4x</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="active-ult-fill" class="h-full bg-gradient-to-r from-amber-400 to-rose-500" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Dynamic Combo Counter & Style Rank -->
+      <div class="flex flex-col items-end gap-2">
+        <div id="combo-panel" class="glass-panel rounded-xl px-4 py-2 border-r-4 border-cyan-400 min-w-[125px] text-right transition-transform duration-100">
+          <div class="flex items-baseline justify-end gap-2">
+            <span id="combo-rank" class="font-anime text-3xl sm:text-4xl font-black italic text-slate-400 leading-none">D</span>
+            <span id="combo-count" class="font-anime text-xl sm:text-2xl font-bold text-white leading-none">0x</span>
+          </div>
+          <div class="text-[10px] font-anime text-slate-400 tracking-widest">COMBO</div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+            <div id="combo-timer-bar" class="h-full bg-gradient-to-r from-cyan-400 to-amber-400" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wave-Up Toast -->
+    <div id="wave-toast" class="hidden fixed left-1/2 top-24 -translate-x-1/2 glass-panel px-6 py-2 rounded-full border-2 border-amber-400 font-anime text-lg font-black text-amber-300 shadow-lg z-30">
+      WAVE 2 INCOMING!
+    </div>
+
+    <!-- Crosshair & Hitmarker -->
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+
+    <!-- Bottom Row: HP, 6-Slot Blox Fruits Ability Hotbar, Controls -->
+    <div class="flex flex-col md:flex-row justify-between items-center md:items-end gap-3 w-full">
+      <!-- Health Bar -->
+      <div class="glass-panel rounded-xl p-3 border-l-4 border-emerald-400 w-56 sm:w-64">
+        <div class="flex justify-between text-xs font-anime font-bold mb-1">
+          <span id="hud-hero-name" class="text-white">SHINOBI</span>
+          <span id="hud-hp-text" class="text-emerald-300">150 / 150</span>
+        </div>
+        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-100" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Bottom-Center Blox Fruits Ability Hotbar -->
+      <div class="flex items-end gap-2 sm:gap-2.5">
+        <!-- LMB M1 Chain -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="slot-lmb" class="relative w-12 h-12 sm:w-14 sm:h-14 glass-panel rounded-xl border-2 border-slate-400/70 flex flex-col items-center justify-center overflow-hidden">
+            <span class="text-lg">⚔️</span>
+            <span id="m1-step" class="font-anime text-[9px] font-bold text-cyan-300 leading-none">M1</span>
+          </div>
+          <span class="text-[9px] font-anime bg-slate-900/90 px-1.5 rounded border border-white/20">LMB</span>
+        </div>
+
+        <!-- Z / Shift -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="slot-z" class="relative w-12 h-12 sm:w-14 sm:h-14 glass-panel rounded-xl border-2 border-cyan-400/80 flex flex-col items-center justify-center overflow-hidden">
+            <span id="icon-z" class="text-lg">💨</span>
+            <span id="name-z" class="text-[8px] font-anime text-slate-300 leading-none truncate max-w-[46px]">BLINK</span>
+            <div id="cd-z" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center font-anime font-bold text-sm text-white">0.0</div>
+          </div>
+          <span class="text-[9px] font-anime bg-slate-900/90 px-1.5 rounded border border-white/20">Z/SHIFT</span>
+        </div>
+
+        <!-- X / E -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="slot-x" class="relative w-12 h-12 sm:w-14 sm:h-14 glass-panel rounded-xl border-2 border-sky-400/80 flex flex-col items-center justify-center overflow-hidden">
+            <span id="icon-x" class="text-lg">🌀</span>
+            <span id="name-x" class="text-[8px] font-anime text-slate-300 leading-none truncate max-w-[46px]">FAN</span>
+            <div id="cd-x" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center font-anime font-bold text-sm text-white">0.0</div>
+          </div>
+          <span class="text-[9px] font-anime bg-slate-900/90 px-1.5 rounded border border-white/20">X/E</span>
+        </div>
+
+        <!-- C Starter / Breaker -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="slot-c" class="relative w-12 h-12 sm:w-14 sm:h-14 glass-panel rounded-xl border-2 border-amber-400/80 flex flex-col items-center justify-center overflow-hidden">
+            <span id="icon-c" class="text-lg">🪝</span>
+            <span id="name-c" class="text-[8px] font-anime text-slate-300 leading-none truncate max-w-[46px]">PULL</span>
+            <div id="cd-c" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center font-anime font-bold text-sm text-white">0.0</div>
+          </div>
+          <span class="text-[9px] font-anime bg-slate-900/90 px-1.5 rounded border border-white/20">C</span>
+        </div>
+
+        <!-- V Finisher -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="slot-v" class="relative w-12 h-12 sm:w-14 sm:h-14 glass-panel rounded-xl border-2 border-fuchsia-400/80 flex flex-col items-center justify-center overflow-hidden">
+            <span id="icon-v" class="text-lg">⚡</span>
+            <span id="name-v" class="text-[8px] font-anime text-slate-300 leading-none truncate max-w-[46px]">FLURRY</span>
+            <div id="cd-v" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center font-anime font-bold text-sm text-white">0.0</div>
+          </div>
+          <span class="text-[9px] font-anime bg-slate-900/90 px-1.5 rounded border border-white/20">V</span>
+        </div>
+
+        <!-- Q Ultimate -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="slot-q" class="relative w-14 h-14 sm:w-16 sm:h-16 glass-panel rounded-full border-4 border-slate-600 flex flex-col items-center justify-center overflow-hidden transition-all">
+            <div id="ult-charge-fill" class="absolute bottom-0 left-0 right-0 bg-amber-500/45 transition-all duration-150" style="height: 0%"></div>
+            <span id="ult-charge-text" class="relative font-anime font-black text-sm sm:text-base text-white">0%</span>
+            <div id="cd-q" class="hidden absolute inset-0 bg-slate-950/85 flex items-center justify-center font-anime font-bold text-xs text-amber-300 rounded-full">0s</div>
+          </div>
+          <span class="text-[9px] font-anime bg-amber-600 px-2 rounded font-bold">Q • ULT</span>
+        </div>
+      </div>
+
+      <!-- Mini Controls Legend -->
+      <div class="hidden lg:block glass-panel rounded-xl px-3 py-2 text-[10px] font-anime text-slate-300">
+        <b>WASD</b> Move &bull; <b>SPACE</b> Jump &bull; <b>R</b> Restart &bull; <b>ESC</b> Pause
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN MENU / LOGIN & HERO SELECT -->
+  <div id="menu-screen" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-[2px] overflow-y-auto">
+    <div class="w-full max-w-6xl glass-panel rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col lg:flex-row">
+      <!-- Left: Title, Account, Hero Select -->
+      <div class="flex-1 p-5 sm:p-6 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-4xl sm:text-5xl font-anime font-black italic bg-gradient-to-r from-cyan-400 via-sky-300 to-rose-400 bg-clip-text text-transparent">
+              ANIMEWATCH
+            </h1>
+            <p class="text-xs text-slate-300 mt-0.5">Exclusive 3D Anime Arena FPS &bull; Blox Fruits Combo Edition</p>
+          </div>
+
+          <!-- Account Status Pill -->
+          <div id="auth-status-bar" class="glass-panel rounded-xl px-3 py-2 border border-white/15 flex items-center gap-3 text-xs">
+            <div>
+              <div class="font-anime text-[10px] text-slate-400">ACCOUNT</div>
+              <div id="current-user-label" class="font-bold text-cyan-300">Not Signed In</div>
+            </div>
+            <button id="btn-logout" class="hidden px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 font-anime text-[10px] font-bold">LOG OUT</button>
+          </div>
+        </div>
+
+        <!-- Login / Sign Up Panel -->
+        <div id="auth-panel" class="p-3.5 rounded-xl bg-slate-900/85 border border-white/10">
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="flex-1 min-w-[130px]">
+              <label class="block text-[10px] font-anime text-slate-400 mb-1">USERNAME</label>
+              <input id="auth-username" type="text" maxlength="16" placeholder="ShadowBlade"
+                class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/20 text-sm text-white focus:outline-none focus:border-cyan-400">
+            </div>
+            <div class="flex-1 min-w-[130px]">
+              <label class="block text-[10px] font-anime text-slate-400 mb-1">PASSWORD</label>
+              <input id="auth-password" type="password" maxlength="24" placeholder="••••••"
+                class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/20 text-sm text-white focus:outline-none focus:border-cyan-400">
+            </div>
+            <button id="btn-login" class="px-4 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-anime font-bold text-sm">LOG IN</button>
+            <button id="btn-signup" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-anime font-bold text-sm border border-white/20">SIGN UP</button>
+          </div>
+          <div id="auth-msg" class="text-[11px] mt-1.5 text-slate-400 min-h-[16px]">Sign in or create an account to save your stats & leaderboard rank.</div>
+        </div>
+
+        <!-- Account Stats Bar (shown when logged in) -->
+        <div id="account-stats" class="hidden grid grid-cols-3 gap-2 text-center">
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-white/10">
+            <div class="text-[10px] font-anime text-slate-400">BEST SCORE</div>
+            <div id="stat-best" class="font-anime font-bold text-cyan-300 text-lg">0</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-white/10">
+            <div class="text-[10px] font-anime text-slate-400">TOTAL ELIMS</div>
+            <div id="stat-elims" class="font-anime font-bold text-rose-400 text-lg">0</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-white/10">
+            <div class="text-[10px] font-anime text-slate-400">MATCHES</div>
+            <div id="stat-matches" class="font-anime font-bold text-amber-300 text-lg">0</div>
+          </div>
+        </div>
+
+        <!-- Hero Selection Grid -->
+        <div>
+          <div class="text-[11px] font-anime text-slate-400 mb-2">SELECT HERO</div>
+          <div id="hero-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+
+        <!-- Selected Hero Kit Details -->
+        <div id="hero-details" class="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-[11px] grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+
+        <button id="btn-play" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 via-sky-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 font-anime font-black text-xl text-slate-950 tracking-wider shadow-lg shadow-cyan-500/30 transition active:scale-[0.98]">
+          ENTER ARENA
+        </button>
+      </div>
+
+      <!-- Right: Ranked Top 10 Leaderboard -->
+      <div class="w-full lg:w-72 bg-slate-900/85 border-t lg:border-t-0 lg:border-l border-white/10 p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-anime font-bold text-base text-amber-300">TOP 10 PILOTS</h2>
+          <span class="text-[10px] font-anime px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">LOCAL</span>
+        </div>
+        <div id="leaderboard-list" class="flex-1 overflow-y-auto space-y-2 max-h-60 lg:max-h-[430px] pr-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE / GAME OVER OVERLAY -->
+  <div id="pause-screen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="w-full max-w-md glass-panel rounded-2xl border border-white/20 p-6 text-center space-y-4 shadow-2xl">
+      <h2 id="pause-title" class="text-3xl font-anime font-black text-cyan-300">PAUSED</h2>
+      <div class="grid grid-cols-3 gap-2">
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10">
+          <div class="text-[10px] font-anime text-slate-400">SCORE</div>
+          <div id="pause-score" class="text-2xl font-anime font-bold text-cyan-300">0</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10">
+          <div class="text-[10px] font-anime text-slate-400">ELIMS</div>
+          <div id="pause-kills" class="text-2xl font-anime font-bold text-rose-400">0</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10">
+          <div class="text-[10px] font-anime text-slate-400">MAX COMBO</div>
+          <div id="pause-combo" class="text-2xl font-anime font-bold text-amber-300">0x</div>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2">
+        <button id="btn-resume" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-anime font-black text-lg">RESUME</button>
+        <button id="btn-restart" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-anime font-black text-lg">RESTART [R]</button>
+        <button id="btn-menu" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-anime font-bold">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. HERO DEFINITIONS (Exact Stats, 5 Unique Comboable Moves & Ultimates)
+      // =========================================================================
+      const HEROES = {
+        SHINOBI: {
+          name: 'SHINOBI', color: '#22d3ee', hex: 0x22d3ee,
+          hp: 150, speed: 12.5, damage: 35, fireRate: 0.22,
+          z: { name: 'Blink', icon: '💨', cd: 2.0, desc: 'Afterimage blink; resets M1' },
+          x: { name: 'Shuriken', icon: '🌀', cd: 3.5, desc: '5 piercing fan shurikens' },
+          c: { name: 'Kunai Pull', icon: '🪝', cd: 4.2, desc: 'Pulls & stuns targets' },
+          v: { name: '100-Cut', icon: '⚡', cd: 6.2, desc: '6-hit dash launch (+60% fin.)' },
+          ult: { name: 'Shadow Storm', kanji: '影の嵐', duration: 4.0, powerMult: 1.4, cd: 16.0 }
+        },
+        SLAYER: {
+          name: 'SLAYER', color: '#f43f5e', hex: 0xf43f5e,
+          hp: 200, speed: 10.5, damage: 50, fireRate: 0.34,
+          z: { name: 'L. Dash', icon: '⚡', cd: 2.5, desc: 'Electric dash stun' },
+          x: { name: 'Wheel', icon: '🌊', cd: 4.0, desc: '360° water slash ring' },
+          c: { name: 'Flame Up', icon: '🔥', cd: 4.5, desc: 'Launches enemies high' },
+          v: { name: 'X-Slash', icon: '✖️', cd: 6.5, desc: 'Twin X waves (+60% air)' },
+          ult: { name: 'Crimson Slash Wave', kanji: '紅蓮の斬波', duration: 6.0, powerMult: 1.8, cd: 20.0 }
+        },
+        SORCERER: {
+          name: 'SORCERER', color: '#a855f7', hex: 0xa855f7,
+          hp: 160, speed: 10.5, damage: 60, fireRate: 0.45,
+          z: { name: 'Warp', icon: '✨', cd: 2.5, desc: 'Spatial warp + pop' },
+          x: { name: 'Vortex', icon: '🔮', cd: 4.5, desc: 'Pulls into tight cluster' },
+          c: { name: 'Blue Pull', icon: '🌀', cd: 4.8, desc: 'Singularity lift & stun' },
+          v: { name: 'Purple', icon: '☄️', cd: 7.2, desc: 'Hollow beam (+60% fin.)' },
+          ult: { name: 'Infinite Void', kanji: '無量空処', duration: 8.0, powerMult: 2.2, cd: 24.0 }
+        },
+        TITAN: {
+          name: 'TITAN', color: '#f59e0b', hex: 0xf59e0b,
+          hp: 260, speed: 8.5, damage: 45, fireRate: 0.40,
+          z: { name: 'Charge', icon: '🛡️', cd: 3.0, desc: 'Armored barge & stun' },
+          x: { name: 'Stomp', icon: '💥', cd: 5.0, desc: 'Seismic launch ring' },
+          c: { name: 'Boulder', icon: '🪨', cd: 5.2, desc: 'Meteor boulder launch' },
+          v: { name: 'Shatter', icon: '🌋', cd: 7.8, desc: 'Slams airborne (+60% fin.)' },
+          ult: { name: 'Colossus Overdrive', kanji: '巨人暴走', duration: 10.0, powerMult: 2.6, cd: 28.0 }
+        }
+      };
+
+      const TAUNTS = [
+        'Nice miss, genius!', 'My grandma aims better!', 'Is your mouse unplugged?',
+        'Ooh, that tickled!', 'Too slow!', 'Still standing!',
+        'Try hitting the red guy!', 'Bro forgot to combo!', 'Lagging or just bad?'
+      ];
+
+      // =========================================================================
+      // 2. AUDIO ENGINE (Procedural Web Audio SFX + Ult Bass Drop)
+      // =========================================================================
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      }
+      function playTone(freq, endFreq, dur, type = 'triangle', vol = 0.12) {
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + dur);
+      }
+      function playUltBassDrop() {
+        playTone(180, 32, 0.9, 'sawtooth', 0.22);
+        playTone(440, 110, 0.65, 'triangle', 0.14);
+      }
+
+      // =========================================================================
+      // 3. LOCALSTORAGE ACCOUNTS & LEADERBOARD
+      // =========================================================================
+      const ACC_KEY = 'animewatch_accounts';
+      const CUR_KEY = 'animewatch_current_user';
+      let accounts = {};
+      let currentUser = null;
+
+      function loadAccounts() {
+        try {
+          accounts = JSON.parse(localStorage.getItem(ACC_KEY) || '{}') || {};
+          const saved = localStorage.getItem(CUR_KEY);
+          if (saved && accounts[saved]) currentUser = saved;
+        } catch { accounts = {}; currentUser = null; }
+      }
+      function saveAccounts() {
+        try { localStorage.setItem(ACC_KEY, JSON.stringify(accounts)); } catch {}
+      }
+      function encodePwd(p) {
+        try { return btoa(unescape(encodeURIComponent(p))); } catch { return p; }
+      }
+      function updateAuthUI() {
+        const label = document.getElementById('current-user-label');
+        const logoutBtn = document.getElementById('btn-logout');
+        const authPanel = document.getElementById('auth-panel');
+        const statsBar = document.getElementById('account-stats');
+        const hudUser = document.getElementById('hud-user');
+
+        if (currentUser && accounts[currentUser]) {
+          const acc = accounts[currentUser];
+          label.textContent = currentUser;
+          hudUser.textContent = currentUser;
+          logoutBtn.classList.remove('hidden');
+          authPanel.classList.add('hidden');
+          statsBar.classList.remove('hidden');
+          document.getElementById('stat-best').textContent = acc.bestScore || 0;
+          document.getElementById('stat-elims').textContent = acc.totalElims || 0;
+          document.getElementById('stat-matches').textContent = acc.matchesPlayed || 0;
+          if (acc.favoriteHero && HEROES[acc.favoriteHero]) selectedHero = acc.favoriteHero;
+        } else {
+          label.textContent = 'Guest';
+          hudUser.textContent = 'GUEST';
+          logoutBtn.classList.add('hidden');
+          authPanel.classList.remove('hidden');
+          statsBar.classList.add('hidden');
+        }
+        renderLeaderboard();
+      }
+      function renderLeaderboard() {
+        const list = document.getElementById('leaderboard-list');
+        const rows = Object.entries(accounts)
+          .map(([user, data]) => ({ user, score: data.bestScore || 0, elims: data.totalElims || 0, hero: data.favoriteHero || 'SHINOBI' }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 10);
+
+        if (!rows.length) {
+          list.innerHTML = '<div class="text-xs text-slate-400 text-center py-6">No accounts ranked yet. Sign up &amp; play!</div>';
+          return;
+        }
+        list.innerHTML = rows.map((r, i) => `
+          <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-950/70 border ${r.user === currentUser ? 'border-cyan-400' : 'border-white/10'} text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-anime font-bold ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">#${i + 1}</span>
+              <div class="truncate">
+                <div class="font-bold text-white truncate">${r.user}</div>
+                <div class="text-[10px] font-anime text-slate-400">${r.hero} &bull; ${r.elims} ELIMS</div>
+              </div>
+            </div>
+            <div class="font-anime font-black text-cyan-300 text-sm">${r.score}</div>
+          </div>
+        `).join('');
+      }
+      function recordMatchStats(finalScore, finalKills) {
+        if (!currentUser || !accounts[currentUser]) return;
+        const acc = accounts[currentUser];
+        acc.matchesPlayed = (acc.matchesPlayed || 0) + 1;
+        acc.totalElims = (acc.totalElims || 0) + finalKills;
+        if (finalScore > (acc.bestScore || 0)) acc.bestScore = finalScore;
+        acc.favoriteHero = selectedHero;
+        saveAccounts();
+        updateAuthUI();
+      }
+
+      document.getElementById('btn-signup').addEventListener('click', () => {
+        const u = document.getElementById('auth-username').value.trim();
+        const p = document.getElementById('auth-password').value;
+        const msg = document.getElementById('auth-msg');
+        if (u.length < 2 || p.length < 2) {
+          msg.textContent = 'Username and password must be at least 2 characters.';
+          msg.className = 'text-[11px] mt-1.5 text-rose-400';
+          return;
+        }
+        if (accounts[u]) {
+          msg.textContent = 'Username already exists. Try logging in.';
+          msg.className = 'text-[11px] mt-1.5 text-rose-400';
+          return;
+        }
+        accounts[u] = { password: encodePwd(p), bestScore: 0, totalElims: 0, matchesPlayed: 0, favoriteHero: selectedHero };
+        currentUser = u;
+        saveAccounts();
+        try { localStorage.setItem(CUR_KEY, u); } catch {}
+        msg.textContent = 'Account created!';
+        msg.className = 'text-[11px] mt-1.5 text-emerald-400';
+        updateAuthUI();
+      });
+
+      document.getElementById('btn-login').addEventListener('click', () => {
+        const u = document.getElementById('auth-username').value.trim();
+        const p = document.getElementById('auth-password').value;
+        const msg = document.getElementById('auth-msg');
+        if (!accounts[u] || accounts[u].password !== encodePwd(p)) {
+          msg.textContent = 'Invalid username or password.';
+          msg.className = 'text-[11px] mt-1.5 text-rose-400';
+          return;
+        }
+        currentUser = u;
+        try { localStorage.setItem(CUR_KEY, u); } catch {}
+        updateAuthUI();
+      });
+
+      document.getElementById('btn-logout').addEventListener('click', () => {
+        currentUser = null;
+        try { localStorage.removeItem(CUR_KEY); } catch {}
+        updateAuthUI();
+      });
+
+      // =========================================================================
+      // 4. GAME STATE
+      // =========================================================================
+      let selectedHero = 'SHINOBI';
+      let mode = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+      let timeScale = 1.0;
+      let hp = 150, maxHp = 150, score = 0, kills = 0, wave = 1;
+      let yaw = 0, pitch = 0, velY = 0, onGround = true;
+      let lastFire = 0, m1Step = 0, m1ResetTimer = 0;
+      let cds = { z: 0, x: 0, c: 0, v: 0, q: 0 };
+      let ultCharge = 0;
+      let ultActiveTimer = 0, ultDurationTotal = 1, ultPulseTimer = 0;
+      let cutsceneTimer = 0;
+      let shakeIntensity = 0;
+      let comboCount = 0, maxCombo = 0, comboTimer = 0;
+      const COMBO_DECAY = 3.5;
+
+      // Void dome reference for Sorcerer ult
+      let voidDome = null;
+
+      // Active projectiles, VFX rings, shards, enemies
+      const enemies = [];
+      const projectiles = [];
+      const vfx = [];
+      const shards = [];
+      const meteors = [];
+      const keys = {};
+
+      // =========================================================================
+      // 5. THREE.JS SCENE & ARENA
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.Fog(0x0f172a, 24, 78);
+
+      const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 160);
+      camera.position.set(0, 1.7, 12);
+
+      // Bright lighting
+      const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 1.25);
+      scene.add(hemiLight);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+      dirLight.position.set(18, 34, 16);
+      scene.add(dirLight);
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+      rimLight.position.set(-18, 12, -18);
+      scene.add(rimLight);
+
+      // Arena floor & grid
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(86, 86),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.1 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+      scene.add(new THREE.GridHelper(86, 43, 0x38bdf8, 0x334155));
+
+      // Boundary walls (subtle glowing trim)
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0ea5e9, emissiveIntensity: 0.15 });
+      [[0, -43, 86, 2], [0, 43, 86, 2], [-43, 0, 2, 86], [43, 0, 2, 86]].forEach(([x, z, w, d]) => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 3, d), wallMat);
+        wall.position.set(x, 1.5, z);
+        scene.add(wall);
+      });
+
+      // Cover pillars
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.25 });
+      [[-11, -10], [11, -10], [-11, 10], [11, 10], [0, -19], [0, 19], [-22, 0], [22, 0]].forEach(([x, z]) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.2, 3.2), pillarMat);
+        p.position.set(x, 2.6, z);
+        scene.add(p);
+      });
+
+      // =========================================================================
+      // 6. SUPERHOT-STYLE CRIMSON HUMANOIDS (Normal / Brute / Runner)
+      // =========================================================================
+      const baseRedMat = new THREE.MeshStandardMaterial({
+        color: 0xef4444, emissive: 0x7f1d1d, emissiveIntensity: 0.42,
+        roughness: 0.18, metalness: 0.25, flatShading: true
+      });
+      const bruteMat = new THREE.MeshStandardMaterial({
+        color: 0xdc2626, emissive: 0x450a0a, emissiveIntensity: 0.55,
+        roughness: 0.15, metalness: 0.35, flatShading: true
+      });
+      const runnerMat = new THREE.MeshStandardMaterial({
+        color: 0xfb7185, emissive: 0x9f1239, emissiveIntensity: 0.45,
+        roughness: 0.2, metalness: 0.2, flatShading: true
+      });
+      const eyeNormal = new THREE.MeshBasicMaterial({ color: 0xfecaca });
+      const eyeBrute = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const stunRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
+
+      const bubblesLayer = document.getElementById('bubbles-layer');
+
+      function spawnHumanoid(type = 'normal') {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 16 + Math.random() * 14;
+        const x = Math.cos(angle) * dist;
+        const z = Math.sin(angle) * dist;
+
+        const isBrute = type === 'brute';
+        const isRunner = type === 'runner';
+        const mat = isBrute ? bruteMat : isRunner ? runnerMat : baseRedMat;
+        const scale = isBrute ? 1.32 : isRunner ? 0.9 : 1.0;
+
+        const g = new THREE.Group();
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.5), mat);
+        torso.position.y = 1.6;
+        g.add(torso);
+
+        const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), mat);
+        head.position.y = 2.55;
+        g.add(head);
+
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.12), isBrute ? eyeBrute : eyeNormal);
+        visor.position.set(0, 2.55, 0.31);
+        g.add(visor);
+
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.0, 0.28), mat);
+        armL.position.set(-0.65, 1.65, 0);
+        g.add(armL);
+
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.0, 0.28), mat);
+        armR.position.set(0.65, 1.65, 0);
+        g.add(armR);
+
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.0, 0.32), mat);
+        legL.position.set(-0.26, 0.5, 0);
+        g.add(legL);
+
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.0, 0.32), mat);
+        legR.position.set(0.26, 0.5, 0);
+        g.add(legR);
+
+        // Visible yellow stun ring above head
+        const stunRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.06, 8, 24), stunRingMat);
+        stunRing.rotation.x = Math.PI / 2;
+        stunRing.position.y = 3.2;
+        stunRing.visible = false;
+        g.add(stunRing);
+
+        g.scale.setScalar(scale);
+        g.position.set(x, 0, z);
+        scene.add(g);
+
+        const bubble = document.createElement('div');
+        bubble.className = 'speech-bubble';
+        bubble.style.display = 'none';
+        bubblesLayer.appendChild(bubble);
+
+        const baseHp = 90 + (wave - 1) * 22;
+        const maxEnemyHp = isBrute ? Math.round(baseHp * 1.9) : isRunner ? Math.round(baseHp * 0.72) : baseHp;
+        const speed = (isBrute ? 2.4 : isRunner ? 4.8 : 3.2) + (wave - 1) * 0.28;
+
+        const enemy = {
+          group: g, armL, armR, legL, legR, stunRing, bubble,
+          type, hp: maxEnemyHp, maxHp: maxEnemyHp, speed,
+          dmg: (isBrute ? 24 : 15) + (wave - 1) * 2,
+          phase: Math.random() * 6.28,
+          bubbleTimer: 0,
+          vel: new THREE.Vector3(),
+          airborne: false,
+          stunTimer: 0,
+          pulledTimer: 0
+        };
+        enemies.push(enemy);
+        sayTaunt(enemy, 2.8);
+      }
+
+      function sayTaunt(enemy, dur = 2.2) {
+        if (!enemy || !enemy.bubble) return;
+        enemy.bubble.textContent = TAUNTS[Math.floor(Math.random() * TAUNTS.length)];
+        enemy.bubbleTimer = dur;
+      }
+
+      function spawnWaveEnemies(count) {
+        for (let i = 0; i < count; i++) {
+          let type = 'normal';
+          if (wave >= 2) {
+            const r = Math.random();
+            if (r < 0.25) type = 'brute';
+            else if (r < 0.55) type = 'runner';
+          }
+          spawnHumanoid(type);
+        }
+      }
+
+      function shatterAt(pos, colorHex = 0xef4444) {
+        const sMat = new THREE.MeshStandardMaterial({ color: colorHex, flatShading: true, roughness: 0.2 });
+        for (let i = 0; i < 14; i++) {
+          const s = new THREE.Mesh(new THREE.TetrahedronGeometry(0.22), sMat);
+          s.position.copy(pos);
+          s.position.y += 1.2 + Math.random();
+          scene.add(s);
+          shards.push({
+            mesh: s,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 10, 3 + Math.random() * 7, (Math.random() - 0.5) * 10),
+            life: 0.9
+          });
+        }
+      }
+
+      // =========================================================================
+      // 7. VFX & COMBO HELPERS
+      // =========================================================================
+      const floatingLayer = document.getElementById('floating-layer');
+      function spawnFloatingText(worldPos, text, color = '#ffffff', size = '16px') {
+        const v = worldPos.clone();
+        v.y += 2.6;
+        v.project(camera);
+        if (v.z > 1 || v.z < -1) return;
+        const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+        const el = document.createElement('div');
+        el.className = 'float-dmg';
+        el.textContent = text;
+        el.style.left = sx + 'px';
+        el.style.top = sy + 'px';
+        el.style.color = color;
+        el.style.fontSize = size;
+        floatingLayer.appendChild(el);
+        setTimeout(() => el.remove(), 750);
+      }
+
+      function spawnRing(pos, colorHex, maxScale = 7, life = 0.38, yOffset = 0.2) {
+        const mesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.6, 0.95, 28),
+          new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+        );
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(pos.x, pos.y + yOffset, pos.z);
+        scene.add(mesh);
+        vfx.push({ mesh, life, maxLife: life, maxScale, grow: true });
+      }
+
+      function spawnBoxFlash(pos, colorHex, scale = new THREE.Vector3(1, 2, 1), life = 0.28) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(scale.x, scale.y, scale.z),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.65 })
+        );
+        mesh.position.copy(pos);
+        scene.add(mesh);
+        vfx.push({ mesh, life, maxLife: life, maxScale: 1, grow: false });
+      }
+
+      function getForward() {
+        const dir = new THREE.Vector3(0, 0, -1);
+        dir.applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+        return dir.normalize();
+      }
+      function getFlatForward() {
+        return new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).normalize();
+      }
+
+      function getStyleRank(c) {
+        if (c >= 35) return { rank: 'SSS', color: 'text-amber-300' };
+        if (c >= 25) return { rank: 'SS', color: 'text-rose-400' };
+        if (c >= 18) return { rank: 'S', color: 'text-fuchsia-400' };
+        if (c >= 12) return { rank: 'A', color: 'text-cyan-300' };
+        if (c >= 7) return { rank: 'B', color: 'text-emerald-300' };
+        if (c >= 3) return { rank: 'C', color: 'text-sky-300' };
+        return { rank: 'D', color: 'text-slate-400' };
+      }
+
+      function registerComboHit(isComboBonus) {
+        comboCount++;
+        if (comboCount > maxCombo) maxCombo = comboCount;
+        comboTimer = COMBO_DECAY;
+        const chargeGain = isComboBonus ? 8 : 4;
+        if (ultActiveTimer <= 0) ultCharge = Math.min(100, ultCharge + chargeGain);
+        const hm = document.getElementById('hitmarker');
+        hm.style.opacity = '1';
+        setTimeout(() => { hm.style.opacity = '0'; }, 90);
+      }
+
+      function getDamageMult() {
+        const h = HEROES[selectedHero];
+        return ultActiveTimer > 0 ? h.ult.powerMult : 1.0;
+      }
+
+      function damageEnemy(enemy, baseDmg, options = {}) {
+        const { isFinisher = false, label = '', knockback = null, lift = 0, stun = 0, pull = false, color = '#ffffff' } = options;
+        const inComboState = enemy.airborne || enemy.stunTimer > 0 || enemy.pulledTimer > 0;
+        let finalDmg = baseDmg * getDamageMult();
+        let isCombo = false;
+
+        if (isFinisher && inComboState) {
+          finalDmg *= 1.6;
+          isCombo = true;
+        } else if (inComboState) {
+          finalDmg *= 1.32;
+          isCombo = true;
+        }
+        finalDmg = Math.round(finalDmg);
+        enemy.hp -= finalDmg;
+
+        if (lift > 0) {
+          enemy.vel.y = Math.max(enemy.vel.y, lift);
+          enemy.airborne = true;
+        }
+        if (stun > 0) {
+          enemy.stunTimer = Math.max(enemy.stunTimer, stun);
+          enemy.stunRing.visible = true;
+        }
+        if (pull) enemy.pulledTimer = 1.6;
+        if (knockback) enemy.vel.add(knockback);
+
+        registerComboHit(isCombo);
+        const popup = isCombo ? `COMBO! ${finalDmg}` : (label ? `${label} ${finalDmg}` : `${finalDmg}`);
+        spawnFloatingText(enemy.group.position, popup, isCombo ? '#facc15' : color, isCombo ? '19px' : '15px');
+        sayTaunt(enemy, 1.5);
+
+        if (enemy.hp <= 0) {
+          shatterAt(enemy.group.position, HEROES[selectedHero].hex);
+          scene.remove(enemy.group);
+          enemy.bubble.remove();
+          const idx = enemies.indexOf(enemy);
+          if (idx > -1) enemies.splice(idx, 1);
+          kills++;
+          const rankBonus = Math.min(2.5, 1 + comboCount * 0.04);
+          score += Math.round((enemy.type === 'brute' ? 180 : 100) * rankBonus);
+          playTone(260, 90, 0.16, 'sawtooth', 0.1);
+
+          // Wave escalation every 5 kills
+          const newWave = 1 + Math.floor(kills / 5);
+          if (newWave > wave) {
+            wave = newWave;
+            const toast = document.getElementById('wave-toast');
+            toast.textContent = `WAVE ${wave} INCOMING!`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2200);
+            spawnWaveEnemies(Math.min(6, 2 + Math.floor(wave / 2)));
+          }
+          if (enemies.length < 3) spawnWaveEnemies(2);
+        }
+      }
+
+      // =========================================================================
+      // 8. HERO ABILITIES (M1->M2->M3, [Z/Shift], [X/E], [C], [V], [Q] ULT)
+      // =========================================================================
+      const raycaster = new THREE.Raycaster();
+
+      function fireM1() {
+        const now = performance.now() / 1000;
+        const hero = HEROES[selectedHero];
+        if (now - lastFire < hero.fireRate) return;
+        lastFire = now;
+
+        m1Step = (m1Step % 3) + 1;
+        m1ResetTimer = 1.1;
+        const isThird = m1Step === 3;
+        document.getElementById('m1-step').textContent = `M${m1Step}`;
+        document.getElementById('slot-lmb').style.borderColor = isThird ? '#facc15' : hero.color;
+
+        playTone(isThird ? 520 : 380, 140, 0.12, 'triangle', 0.09);
+
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        let hit = false;
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const res = raycaster.intersectObjects(e.group.children, false);
+          if (res.length > 0 && res[0].distance < 60) {
+            hit = true;
+            const dmg = hero.damage * (isThird ? 1.5 : 1.0);
+            const kb = isThird ? getFlatForward().multiplyScalar(9) : null;
+            damageEnemy(e, dmg, {
+              lift: isThird ? 7.5 : 0,
+              knockback: kb,
+              color: isThird ? '#facc15' : hero.color,
+              label: isThird ? 'M3!' : ''
+            });
+            break;
+          }
+        }
+        if (!hit && enemies.length > 0 && Math.random() < 0.4) {
+          sayTaunt(enemies[Math.floor(Math.random() * enemies.length)], 1.6);
+        }
+      }
+
+      function castZ() {
+        if (cds.z > 0) return;
+        const h = HEROES[selectedHero];
+        cds.z = h.z.cd;
+        const fwd = getFlatForward();
+        playTone(620, 220, 0.18, 'sine', 0.12);
+
+        if (selectedHero === 'SHINOBI') {
+          spawnBoxFlash(camera.position.clone().add(new THREE.Vector3(0, -0.5, 0)), 0x22d3ee, new THREE.Vector3(0.8, 1.8, 0.8), 0.35);
+          camera.position.addScaledVector(fwd, 9.5);
+          m1Step = 0; // refreshes M1 chain
+          document.getElementById('m1-step').textContent = 'M1';
+        } else if (selectedHero === 'SLAYER') {
+          const start = camera.position.clone();
+          camera.position.addScaledVector(fwd, 10.5);
+          spawnRing(camera.position, 0xf43f5e, 4.5, 0.3, -1.4);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(start) < 6 || e.group.position.distanceTo(camera.position) < 6) {
+              damageEnemy(e, h.damage * 0.9, { stun: 1.3, color: '#f43f5e' });
+            }
+          });
+        } else if (selectedHero === 'SORCERER') {
+          camera.position.addScaledVector(fwd, 10);
+          spawnRing(camera.position, 0xa855f7, 6, 0.35, -1.4);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 6.5) {
+              damageEnemy(e, h.damage * 0.75, { lift: 5, color: '#c084fc' });
+            }
+          });
+        } else if (selectedHero === 'TITAN') {
+          camera.position.addScaledVector(fwd, 8.5);
+          shakeIntensity = Math.max(shakeIntensity, 0.25);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 6.5) {
+              damageEnemy(e, h.damage * 1.1, { stun: 1.6, knockback: fwd.clone().multiplyScalar(14), color: '#f59e0b' });
+            }
+          });
+        }
+        clampPlayerPos();
+      }
+
+      function castX() {
+        if (cds.x > 0) return;
+        const h = HEROES[selectedHero];
+        cds.x = h.x.cd;
+        playTone(460, 180, 0.22, 'sawtooth', 0.11);
+
+        if (selectedHero === 'SHINOBI') {
+          for (let i = -2; i <= 2; i++) {
+            const dir = getForward().applyAxisAngle(new THREE.Vector3(0, 1, 0), i * 0.14);
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+            mesh.position.copy(camera.position).addScaledVector(dir, 1.2);
+            scene.add(mesh);
+            projectiles.push({ mesh, vel: dir.multiplyScalar(32), life: 1.6, dmg: h.damage * 0.85, pierce: true, hitSet: new Set(), color: '#22d3ee' });
+          }
+        } else if (selectedHero === 'SLAYER') {
+          spawnRing(camera.position, 0x22d3ee, 10, 0.42, -1.0);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 9.5) {
+              const away = e.group.position.clone().sub(camera.position).setY(0).normalize().multiplyScalar(8);
+              damageEnemy(e, h.damage * 1.35, { knockback: away, color: '#22d3ee' });
+            }
+          });
+        } else if (selectedHero === 'SORCERER') {
+          const center = camera.position.clone().addScaledVector(getForward(), 13);
+          center.y = Math.max(1.5, center.y);
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 16), new THREE.MeshBasicMaterial({ color: 0x6366f1, transparent: true, opacity: 0.8 }));
+          orb.position.copy(center);
+          scene.add(orb);
+          vfx.push({ mesh: orb, life: 0.7, maxLife: 0.7, maxScale: 1.6, grow: true });
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(center) < 15) {
+              e.group.position.lerp(center, 0.72);
+              damageEnemy(e, h.damage * 0.85, { pull: true, color: '#818cf8' });
+            }
+          });
+        } else if (selectedHero === 'TITAN') {
+          shakeIntensity = Math.max(shakeIntensity, 0.35);
+          spawnRing(camera.position, 0xf59e0b, 12, 0.45, -1.5);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 11) {
+              damageEnemy(e, h.damage * 1.4, { lift: 7, color: '#f59e0b' });
+            }
+          });
+        }
+      }
+
+      function castC() {
+        if (cds.c > 0) return;
+        const h = HEROES[selectedHero];
+        cds.c = h.c.cd;
+        playTone(540, 140, 0.25, 'triangle', 0.12);
+
+        if (selectedHero === 'SHINOBI') {
+          const dest = camera.position.clone().addScaledVector(getFlatForward(), 3.8);
+          dest.y = 0;
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 26) {
+              e.group.position.lerp(dest, 0.82);
+              damageEnemy(e, h.damage * 0.9, { pull: true, stun: 2.0, color: '#22d3ee' });
+            }
+          });
+          spawnRing(dest, 0x22d3ee, 5.5, 0.35, 0.2);
+        } else if (selectedHero === 'SLAYER') {
+          const hitPos = camera.position.clone().addScaledVector(getFlatForward(), 5);
+          spawnRing(hitPos, 0xf97316, 7.5, 0.38, -0.5);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(hitPos) < 8.5) {
+              damageEnemy(e, h.damage * 1.2, { lift: 13.5, color: '#f97316' });
+            }
+          });
+        } else if (selectedHero === 'SORCERER') {
+          const snap = camera.position.clone().addScaledVector(getForward(), 10);
+          snap.y = Math.max(1.2, snap.y);
+          spawnRing(snap, 0x3b82f6, 8, 0.4, 0);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(snap) < 12) {
+              e.group.position.lerp(snap, 0.78);
+              damageEnemy(e, h.damage * 0.95, { lift: 9, stun: 1.9, pull: true, color: '#60a5fa' });
+            }
+          });
+        } else if (selectedHero === 'TITAN') {
+          const dir = getForward();
+          const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, flatShading: true }));
+          mesh.position.copy(camera.position).addScaledVector(dir, 1.5);
+          scene.add(mesh);
+          projectiles.push({ mesh, vel: dir.multiplyScalar(28), life: 2.0, dmg: h.damage * 1.6, aoe: 8, lift: 12, color: '#f59e0b' });
+        }
+      }
+
+      function castV() {
+        if (cds.v > 0) return;
+        const h = HEROES[selectedHero];
+        cds.v = h.v.cd;
+        playTone(300, 90, 0.35, 'sawtooth', 0.14);
+
+        if (selectedHero === 'SHINOBI') {
+          const fwd = getFlatForward();
+          camera.position.addScaledVector(fwd, 5);
+          spawnRing(camera.position, 0x22d3ee, 8.5, 0.38, -1.0);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 9.5) {
+              damageEnemy(e, h.damage * 2.1, { isFinisher: true, lift: 9, color: '#e879f9' });
+            }
+          });
+        } else if (selectedHero === 'SLAYER') {
+          const dir = getForward();
+          const cross = new THREE.Group();
+          const b1 = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.35, 0.35), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+          b1.rotation.z = Math.PI / 4;
+          const b2 = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.35, 0.35), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+          b2.rotation.z = -Math.PI / 4;
+          cross.add(b1, b2);
+          cross.position.copy(camera.position).addScaledVector(dir, 2);
+          cross.lookAt(cross.position.clone().add(dir));
+          scene.add(cross);
+          projectiles.push({ mesh: cross, vel: dir.multiplyScalar(30), life: 1.8, dmg: h.damage * 1.9, pierce: true, isFinisher: true, hitSet: new Set(), color: '#f43f5e' });
+        } else if (selectedHero === 'SORCERER') {
+          const dir = getForward();
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 0.95, 42, 16),
+            new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.85 })
+          );
+          beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          beam.position.copy(camera.position).addScaledVector(dir, 21);
+          scene.add(beam);
+          vfx.push({ mesh: beam, life: 0.45, maxLife: 0.45, maxScale: 1, grow: false });
+          enemies.slice().forEach(e => {
+            const toE = e.group.position.clone().sub(camera.position);
+            const proj = toE.dot(dir);
+            if (proj > 0 && proj < 42) {
+              const dist = toE.clone().addScaledVector(dir, -proj).length();
+              if (dist < 4.5) damageEnemy(e, h.damage * 2.2, { isFinisher: true, color: '#c084fc' });
+            }
+          });
+        } else if (selectedHero === 'TITAN') {
+          shakeIntensity = Math.max(shakeIntensity, 0.6);
+          spawnRing(camera.position, 0xf59e0b, 16, 0.55, -1.5);
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(camera.position) < 15) {
+              e.group.position.y = 0;
+              e.vel.y = 0;
+              damageEnemy(e, h.damage * 2.1, { isFinisher: true, stun: 1.4, color: '#f59e0b' });
+            }
+          });
+        }
+        clampPlayerPos();
+      }
+
+      function castUlt() {
+        const h = HEROES[selectedHero];
+        if (ultCharge < 100 || cds.q > 0 || ultActiveTimer > 0) return;
+
+        ultCharge = 0;
+        ultDurationTotal = h.ult.duration;
+        ultActiveTimer = h.ult.duration;
+        ultPulseTimer = 0.2;
+        cds.q = h.ult.cd;
+
+        // Blox Fruits-style cinematic cutscene
+        const cut = document.getElementById('ult-cutscene');
+        cut.style.setProperty('--ult-color', h.color);
+        document.getElementById('ult-kanji').textContent = h.ult.kanji;
+        document.getElementById('ult-banner-title').textContent = h.ult.name;
+        document.getElementById('ult-banner-sub').textContent = `${h.name} • ${h.ult.duration.toFixed(1)}s • ${h.ult.powerMult.toFixed(1)}x POWER`;
+        cut.classList.add('active');
+        cutsceneTimer = 1.4;
+        timeScale = 0.12;
+        shakeIntensity = 0.55;
+        playUltBassDrop();
+
+        const flash = document.getElementById('screen-flash');
+        flash.style.opacity = '0.75';
+        setTimeout(() => { flash.style.opacity = '0'; }, 160);
+
+        // Summon Sorcerer's Infinite Void dome
+        if (selectedHero === 'SORCERER') {
+          if (voidDome) scene.remove(voidDome);
+          voidDome = new THREE.Mesh(
+            new THREE.SphereGeometry(18, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0x4c1d95, wireframe: true, transparent: true, opacity: 0.45 })
+          );
+          voidDome.position.set(camera.position.x, 0, camera.position.z);
+          scene.add(voidDome);
+        }
+      }
+
+      function tickUltimateAttack(dt) {
+        if (ultActiveTimer <= 0) {
+          if (voidDome) {
+            // Detonate Infinite Void at the end
+            enemies.slice().forEach(e => {
+              if (e.group.position.distanceTo(voidDome.position) < 20) {
+                damageEnemy(e, HEROES.SORCERER.damage * 2.5, { isFinisher: true, lift: 10, color: '#c084fc' });
+              }
+            });
+            spawnRing(voidDome.position, 0xa855f7, 20, 0.55, 0.5);
+            scene.remove(voidDome);
+            voidDome = null;
+          }
+          return;
+        }
+        ultPulseTimer -= dt;
+        if (ultPulseTimer > 0) return;
+
+        const h = HEROES[selectedHero];
+        if (selectedHero === 'SHINOBI') {
+          ultPulseTimer = 0.35;
+          for (let i = 0; i < 8; i++) {
+            const ang = (i / 8) * Math.PI * 2 + performance.now() * 0.004;
+            const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+            mesh.position.copy(camera.position).addScaledVector(dir, 1.4);
+            scene.add(mesh);
+            projectiles.push({ mesh, vel: dir.multiplyScalar(28), life: 1.5, dmg: h.damage * 0.9, pierce: true, hitSet: new Set(), color: '#22d3ee' });
+          }
+        } else if (selectedHero === 'SLAYER') {
+          ultPulseTimer = 0.75;
+          const dir = getFlatForward();
+          const waveMesh = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.35, 8, 24, Math.PI), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+          waveMesh.position.copy(camera.position).addScaledVector(dir, 2);
+          waveMesh.rotation.y = yaw;
+          scene.add(waveMesh);
+          projectiles.push({ mesh: waveMesh, vel: dir.multiplyScalar(32), life: 1.8, dmg: h.damage * 1.45, pierce: true, hitSet: new Set(), color: '#f43f5e' });
+        } else if (selectedHero === 'SORCERER' && voidDome) {
+          ultPulseTimer = 0.65;
+          voidDome.rotation.y += 0.25;
+          enemies.slice().forEach(e => {
+            if (e.group.position.distanceTo(voidDome.position) < 19) {
+              e.group.position.lerp(voidDome.position, 0.22);
+              damageEnemy(e, h.damage * 0.55, { stun: 1.0, pull: true, color: '#a855f7' });
+            }
+          });
+        } else if (selectedHero === 'TITAN') {
+          ultPulseTimer = 0.6;
+          const rx = camera.position.x + (Math.random() - 0.5) * 26;
+          const rz = camera.position.z + (Math.random() - 0.5) * 26;
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x92400e, flatShading: true }));
+          rock.position.set(rx, 24, rz);
+          scene.add(rock);
+          const tele = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.8, 24), new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide }));
+          tele.rotation.x = -Math.PI / 2;
+          tele.position.set(rx, 0.1, rz);
+          scene.add(tele);
+          meteors.push({ mesh: rock, tele, target: new THREE.Vector3(rx, 0, rz), speed: 28, dmg: h.damage * 1.5 });
+        }
+      }
+
+      function clampPlayerPos() {
+        camera.position.x = Math.max(-40, Math.min(40, camera.position.x));
+        camera.position.z = Math.max(-40, Math.min(40, camera.position.z));
+      }
+
+      // =========================================================================
+      // 9. UI BUILDING & MATCH FLOW
+      // =========================================================================
+      function buildHeroGrid() {
+        const grid = document.getElementById('hero-grid');
+        grid.innerHTML = Object.entries(HEROES).map(([key, h]) => `
+          <button data-hero="${key}" class="hero-card text-left p-2.5 rounded-xl bg-slate-900/90 border-2 ${selectedHero === key ? 'border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.35)]' : 'border-white/10'} hover:bg-slate-800 transition">
+            <div class="font-anime font-black text-sm" style="color:${h.color}">${h.name}</div>
+            <div class="text-[10px] text-slate-400">${h.hp} HP &bull; ${h.damage} DMG</div>
+            <div class="text-[9px] font-anime text-amber-300 mt-1">ULT: ${h.ult.duration}s (${h.ult.powerMult}x)</div>
+          </button>
+        `).join('');
+        grid.querySelectorAll('.hero-card').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedHero = btn.dataset.hero;
+            buildHeroGrid();
+            renderHeroDetails();
+          });
+        });
+      }
+      function renderHeroDetails() {
+        const h = HEROES[selectedHero];
+        document.getElementById('hero-details').innerHTML = `
+          <div><b class="text-cyan-300 font-anime">[Z] ${h.z.name}</b><div class="text-slate-400">${h.z.cd}s &bull; ${h.z.desc}</div></div>
+          <div><b class="text-sky-300 font-anime">[X] ${h.x.name}</b><div class="text-slate-400">${h.x.cd}s &bull; ${h.x.desc}</div></div>
+          <div><b class="text-amber-300 font-anime">[C] ${h.c.name}</b><div class="text-slate-400">${h.c.cd}s &bull; ${h.c.desc}</div></div>
+          <div><b class="text-fuchsia-300 font-anime">[V] ${h.v.name}</b><div class="text-slate-400">${h.v.cd}s &bull; ${h.v.desc}</div></div>
+          <div><b class="text-rose-300 font-anime">[Q] ${h.ult.name}</b><div class="text-slate-400">${h.ult.duration}s &bull; ${h.ult.powerMult}x &bull; ${h.ult.cd}s CD</div></div>
+        `;
+      }
+
+      function clearEntities() {
+        enemies.forEach(e => { scene.remove(e.group); e.bubble.remove(); });
+        enemies.length = 0;
+        projectiles.forEach(p => scene.remove(p.mesh));
+        projectiles.length = 0;
+        vfx.forEach(v => scene.remove(v.mesh));
+        vfx.length = 0;
+        meteors.forEach(m => { scene.remove(m.mesh); scene.remove(m.tele); });
+        meteors.length = 0;
+        if (voidDome) { scene.remove(voidDome); voidDome = null; }
+      }
+
+      function startMatch() {
+        ensureAudio();
+        const h = HEROES[selectedHero];
+        maxHp = h.hp; hp = h.hp;
+        score = 0; kills = 0; wave = 1;
+        comboCount = 0; maxCombo = 0; comboTimer = 0;
+        ultCharge = 0; ultActiveTimer = 0; cutsceneTimer = 0; timeScale = 1.0;
+        cds = { z: 0, x: 0, c: 0, v: 0, q: 0 };
+        m1Step = 0;
+        camera.position.set(0, 1.7, 12);
+        yaw = 0; pitch = 0; velY = 0; onGround = true;
+
+        // Populate hotbar labels
+        document.getElementById('hud-hero-name').textContent = h.name;
+        document.getElementById('icon-z').textContent = h.z.icon;
+        document.getElementById('name-z').textContent = h.z.name;
+        document.getElementById('icon-x').textContent = h.x.icon;
+        document.getElementById('name-x').textContent = h.x.name;
+        document.getElementById('icon-c').textContent = h.c.icon;
+        document.getElementById('name-c').textContent = h.c.name;
+        document.getElementById('icon-v').textContent = h.v.icon;
+        document.getElementById('name-v').textContent = h.v.name;
+
+        clearEntities();
+        spawnWaveEnemies(4);
+
+        document.getElementById('menu-screen').classList.add('hidden');
+        document.getElementById('pause-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        mode = 'playing';
+        updateHUD();
+        safeRequestPointerLock();
+      }
+
+      function safeRequestPointerLock() {
+        try {
+          if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+          const res = canvas.requestPointerLock();
+          if (res && typeof res.catch === 'function') {
+            res.catch(() => {});
+          }
+        } catch (err) {}
+      }
+
+      function openPause(isGameOver = false) {
+        mode = isGameOver ? 'gameover' : 'paused';
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        document.getElementById('pause-title').textContent = isGameOver ? 'ELIMINATED' : 'PAUSED';
+        document.getElementById('pause-score').textContent = score;
+        document.getElementById('pause-kills').textContent = kills;
+        document.getElementById('pause-combo').textContent = maxCombo + 'x';
+        document.getElementById('btn-resume').classList.toggle('hidden', isGameOver);
+        document.getElementById('pause-screen').classList.remove('hidden');
+        if (isGameOver) recordMatchStats(score, kills);
+      }
+
+      document.getElementById('btn-play').addEventListener('click', startMatch);
+      document.getElementById('btn-restart').addEventListener('click', startMatch);
+      document.getElementById('btn-resume').addEventListener('click', () => {
+        document.getElementById('pause-screen').classList.add('hidden');
+        mode = 'playing';
+        safeRequestPointerLock();
+      });
+      document.getElementById('btn-menu').addEventListener('click', () => {
+        document.getElementById('pause-screen').classList.add('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('menu-screen').classList.remove('hidden');
+        mode = 'menu';
+      });
+
+      function updateHUD() {
+        const h = HEROES[selectedHero];
+        document.getElementById('hud-score').textContent = score;
+        document.getElementById('hud-kills').textContent = kills;
+        document.getElementById('hud-wave').textContent = wave;
+        document.getElementById('hud-threat').textContent = wave >= 5 ? 'EXTREME' : wave >= 3 ? 'HIGH' : wave >= 2 ? 'MEDIUM' : 'LOW';
+        document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.round(hp))} / ${maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (hp / maxHp) * 100)}%`;
+
+        ['z', 'x', 'c', 'v'].forEach(k => {
+          const el = document.getElementById('cd-' + k);
+          if (cds[k] > 0) {
+            el.classList.remove('hidden');
+            el.textContent = cds[k].toFixed(1);
+          } else {
+            el.classList.add('hidden');
+          }
+        });
+
+        document.getElementById('ult-charge-fill').style.height = `${ultCharge}%`;
+        document.getElementById('ult-charge-text').textContent = `${Math.floor(ultCharge)}%`;
+        const qCd = document.getElementById('cd-q');
+        const slotQ = document.getElementById('slot-q');
+        if (cds.q > 0) {
+          qCd.classList.remove('hidden');
+          qCd.textContent = `${Math.ceil(cds.q)}s`;
+          slotQ.style.borderColor = '#475569';
+        } else {
+          qCd.classList.add('hidden');
+          slotQ.style.borderColor = ultCharge >= 100 ? '#facc15' : '#475569';
+        }
+
+        const bar = document.getElementById('active-ult-bar');
+        if (ultActiveTimer > 0) {
+          bar.classList.remove('hidden');
+          document.getElementById('active-ult-name').textContent = h.ult.name;
+          document.getElementById('active-ult-meta').textContent = `${ultActiveTimer.toFixed(1)}s • ${h.ult.powerMult.toFixed(1)}x`;
+          document.getElementById('active-ult-fill').style.width = `${(ultActiveTimer / ultDurationTotal) * 100}%`;
+        } else {
+          bar.classList.add('hidden');
+        }
+
+        const r = getStyleRank(comboCount);
+        const rankEl = document.getElementById('combo-rank');
+        rankEl.textContent = r.rank;
+        rankEl.className = `font-anime text-3xl sm:text-4xl font-black italic leading-none ${r.color}`;
+        document.getElementById('combo-count').textContent = `${comboCount}x`;
+        document.getElementById('combo-timer-bar').style.width = `${(comboTimer / COMBO_DECAY) * 100}%`;
+      }
+
+      // =========================================================================
+      // 10. INPUT LISTENERS
+      // =========================================================================
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (mode !== 'playing') {
+          if (mode === 'paused' || mode === 'gameover') {
+            if (e.code === 'KeyR') startMatch();
+          }
+          return;
+        }
+        if (e.code === 'KeyZ' || e.code === 'ShiftLeft') castZ();
+        if (e.code === 'KeyX' || e.code === 'KeyE') castX();
+        if (e.code === 'KeyC') castC();
+        if (e.code === 'KeyV') castV();
+        if (e.code === 'KeyQ') castUlt();
+        if (e.code === 'KeyR') startMatch();
+        if (e.code === 'Space' && onGround) { velY = 8.8; onGround = false; }
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+      window.addEventListener('mousemove', e => {
+        if (mode !== 'playing' || document.pointerLockElement !== canvas) return;
+        yaw -= e.movementX * 0.0022;
+        pitch = Math.max(-1.25, Math.min(1.25, pitch - e.movementY * 0.0022));
+      });
+      window.addEventListener('mousedown', () => {
+        if (mode !== 'playing') return;
+        if (document.pointerLockElement !== canvas) { safeRequestPointerLock(); return; }
+        fireM1();
+      });
+      document.addEventListener('pointerlockchange', () => {
+        if (document.pointerLockElement !== canvas && mode === 'playing') {
+          openPause(false);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 11. MAIN ANIMATION LOOP
+      // =========================================================================
+      let prev = performance.now();
+      let orbitAngle = 0;
+      const projVec = new THREE.Vector3();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const rawDt = Math.min(0.05, (now - prev) / 1000);
+        prev = now;
+
+        // Live orbiting 3D preview behind menu
+        if (mode === 'menu') {
+          orbitAngle += rawDt * 0.22;
+          camera.position.set(Math.cos(orbitAngle) * 24, 9.5, Math.sin(orbitAngle) * 24);
+          camera.lookAt(0, 1.5, 0);
+          enemies.forEach(e => {
+            e.phase += rawDt * 5;
+            e.armL.rotation.x = Math.sin(e.phase) * 0.4;
+            e.armR.rotation.x = -Math.sin(e.phase) * 0.4;
+          });
+          renderer.render(scene, camera);
+          return;
+        }
+
+        if (mode === 'paused' || mode === 'gameover') {
+          renderer.render(scene, camera);
+          return;
+        }
+
+        // Cutscene slow-mo handling
+        if (cutsceneTimer > 0) {
+          cutsceneTimer -= rawDt;
+          camera.fov = 75 - Math.sin(cutsceneTimer * Math.PI) * 14;
+          camera.updateProjectionMatrix();
+          if (cutsceneTimer <= 0) {
+            timeScale = 1.0;
+            camera.fov = 75;
+            camera.updateProjectionMatrix();
+            document.getElementById('ult-cutscene').classList.remove('active');
+          }
+        }
+
+        const dt = rawDt * timeScale;
+
+        // Cooldowns & timers
+        Object.keys(cds).forEach(k => { cds[k] = Math.max(0, cds[k] - dt); });
+        if (m1ResetTimer > 0) {
+          m1ResetTimer -= dt;
+          if (m1ResetTimer <= 0) { m1Step = 0; document.getElementById('m1-step').textContent = 'M1'; }
+        }
+        if (comboTimer > 0) {
+          comboTimer -= rawDt;
+          if (comboTimer <= 0) comboCount = 0;
+        }
+        if (ultActiveTimer > 0) {
+          ultActiveTimer = Math.max(0, ultActiveTimer - dt);
+        }
+        tickUltimateAttack(dt);
+
+        // Camera & movement
+        const shakeX = (Math.random() - 0.5) * shakeIntensity;
+        const shakeY = (Math.random() - 0.5) * shakeIntensity;
+        shakeIntensity = Math.max(0, shakeIntensity - rawDt * 1.8);
+
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw + shakeX * 0.05;
+        camera.rotation.x = pitch + shakeY * 0.05;
+
+        const speed = HEROES[selectedHero].speed * (selectedHero === 'SHINOBI' && ultActiveTimer > 0 ? 1.4 : 1.0);
+        const fwd = getFlatForward();
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        if (keys['KeyW']) camera.position.addScaledVector(fwd, speed * rawDt);
+        if (keys['KeyS']) camera.position.addScaledVector(fwd, -speed * rawDt);
+        if (keys['KeyD']) camera.position.addScaledVector(right, speed * rawDt);
+        if (keys['KeyA']) camera.position.addScaledVector(right, -speed * rawDt);
+        clampPlayerPos();
+
+        velY -= 22 * rawDt;
+        camera.position.y += velY * rawDt;
+        if (camera.position.y <= 1.7) { camera.position.y = 1.7; velY = 0; onGround = true; }
+
+        // Projectiles
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          p.mesh.position.addScaledVector(p.vel, dt);
+          p.life -= dt;
+          let remove = p.life <= 0;
+
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            const e = enemies[j];
+            if (p.hitSet && p.hitSet.has(e)) continue;
+            if (p.mesh.position.distanceTo(e.group.position.clone().add(new THREE.Vector3(0, 1.5, 0))) < (p.aoe ? 2.6 : 2.1)) {
+              if (p.aoe) {
+                spawnRing(p.mesh.position, HEROES[selectedHero].hex, p.aoe, 0.4, 0.2);
+                enemies.slice().forEach(t => {
+                  if (t.group.position.distanceTo(p.mesh.position) < p.aoe) {
+                    damageEnemy(t, p.dmg, { lift: p.lift || 0, color: p.color });
+                  }
+                });
+                remove = true;
+                break;
+              } else {
+                damageEnemy(e, p.dmg, { isFinisher: p.isFinisher, color: p.color });
+                if (p.pierce && p.hitSet) p.hitSet.add(e);
+                else { remove = true; break; }
+              }
+            }
+          }
+          if (remove) { scene.remove(p.mesh); projectiles.splice(i, 1); }
+        }
+
+        // Titan meteors
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          m.mesh.position.y -= m.speed * dt;
+          m.mesh.rotation.x += dt * 4;
+          if (m.mesh.position.y <= 0.8) {
+            shakeIntensity = Math.max(shakeIntensity, 0.35);
+            spawnRing(m.target, 0xf59e0b, 9, 0.45, 0.1);
+            enemies.slice().forEach(e => {
+              if (e.group.position.distanceTo(m.target) < 8.5) {
+                damageEnemy(e, m.dmg, { lift: 9, color: '#f59e0b' });
+              }
+            });
+            scene.remove(m.mesh);
+            scene.remove(m.tele);
+            meteors.splice(i, 1);
+          }
+        }
+
+        // Enemies update
+        enemies.forEach(e => {
+          if (e.stunTimer > 0) {
+            e.stunTimer = Math.max(0, e.stunTimer - dt);
+            e.stunRing.rotation.z += dt * 5;
+            e.stunRing.visible = e.stunTimer > 0;
+          }
+          if (e.pulledTimer > 0) e.pulledTimer = Math.max(0, e.pulledTimer - dt);
+
+          // Physics
+          if (e.airborne || e.group.position.y > 0) {
+            e.vel.y -= 24 * dt;
+            e.group.position.y += e.vel.y * dt;
+            if (e.group.position.y <= 0) {
+              e.group.position.y = 0;
+              e.vel.y = 0;
+              e.airborne = false;
+            }
+          }
+          e.group.position.x += e.vel.x * dt;
+          e.group.position.z += e.vel.z * dt;
+          e.vel.x *= Math.pow(0.08, dt);
+          e.vel.z *= Math.pow(0.08, dt);
+          e.group.position.x = Math.max(-40, Math.min(40, e.group.position.x));
+          e.group.position.z = Math.max(-40, Math.min(40, e.group.position.z));
+
+          if (e.stunTimer <= 0 && !e.airborne) {
+            e.phase += dt * 7;
+            const sw = Math.sin(e.phase) * 0.5;
+            e.armL.rotation.x = sw; e.armR.rotation.x = -sw;
+            e.legL.rotation.x = -sw; e.legR.rotation.x = sw;
+
+            const toP = new THREE.Vector3().subVectors(camera.position, e.group.position);
+            toP.y = 0;
+            if (toP.length() > 2.3) {
+              toP.normalize();
+              e.group.position.addScaledVector(toP, e.speed * dt);
+            } else {
+              hp -= e.dmg * dt;
+              const df = document.getElementById('damage-flash');
+              df.style.opacity = '0.6';
+              setTimeout(() => { df.style.opacity = '0'; }, 100);
+              if (hp <= 0) openPause(true);
+            }
+          }
+          e.group.lookAt(camera.position.x, e.group.position.y, camera.position.z);
+
+          // Projected speech bubble
+          if (e.bubbleTimer > 0) {
+            e.bubbleTimer -= rawDt;
+            projVec.set(e.group.position.x, e.group.position.y + 3.4, e.group.position.z).project(camera);
+            if (projVec.z < 1 && projVec.z > -1) {
+              e.bubble.style.display = 'block';
+              e.bubble.style.left = (projVec.x * 0.5 + 0.5) * window.innerWidth + 'px';
+              e.bubble.style.top = (-projVec.y * 0.5 + 0.5) * window.innerHeight + 'px';
+            } else {
+              e.bubble.style.display = 'none';
+            }
+          } else {
+            e.bubble.style.display = 'none';
+          }
+        });
+
+        // VFX rings & flashes
+        for (let i = vfx.length - 1; i >= 0; i--) {
+          const v = vfx[i];
+          v.life -= rawDt;
+          const t = 1 - Math.max(0, v.life / v.maxLife);
+          if (v.grow) v.mesh.scale.setScalar(1 + t * v.maxScale);
+          if (v.mesh.material) v.mesh.material.opacity = Math.max(0, (1 - t) * 0.85);
+          if (v.life <= 0) { scene.remove(v.mesh); vfx.splice(i, 1); }
+        }
+
+        // Shatter shards
+        for (let i = shards.length - 1; i >= 0; i--) {
+          const s = shards[i];
+          s.vel.y -= 20 * rawDt;
+          s.mesh.position.addScaledVector(s.vel, rawDt);
+          s.mesh.rotation.x += rawDt * 6;
+          s.mesh.rotation.y += rawDt * 5;
+          s.life -= rawDt;
+          if (s.life <= 0) { scene.remove(s.mesh); shards.splice(i, 1); }
+        }
+
+        updateHUD();
+        renderer.render(scene, camera);
+      }
+
+      // Initialize
+      loadAccounts();
+      updateAuthUI();
+      buildHeroGrid();
+      renderHeroDetails();
+      spawnWaveEnemies(4); // Live background preview bots
+      animate(performance.now());
+    })();
+  </script>
+</body>
+</html>
+
+
+<!-- Floating Online Hub UI (Top-Right toggle) -->
+<div id="aw-online-ui" class="fixed top-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-auto">
+  <!-- Toggle Buttons -->
+  <div class="flex flex-wrap justify-end items-center gap-1.5">
+    <button id="aw-btn-mode" class="glass-panel px-3 py-1.5 rounded-xl text-xs font-anime font-bold text-emerald-300 border border-emerald-400/40 hover:bg-slate-800 transition">
+      🤖 NPC MODE
+    </button>
+    <button id="aw-btn-clan" class="glass-panel px-3 py-1.5 rounded-xl text-xs font-anime font-bold text-fuchsia-300 border border-fuchsia-400/40 hover:bg-slate-800 transition">
+      🛡️ CLAN
+    </button>
+    <button id="aw-btn-maps" class="glass-panel px-3 py-1.5 rounded-xl text-xs font-anime font-bold text-amber-300 border border-amber-400/40 hover:bg-slate-800 transition">
+      🗺️ MAP VOTE
+    </button>
+    <button id="aw-btn-chat" class="glass-panel px-3 py-1.5 rounded-xl text-xs font-anime font-bold text-cyan-300 border border-cyan-400/40 hover:bg-slate-800 transition">
+      💬 CHAT (<span id="aw-online-count">1</span>)
+    </button>
+  </div>
+
+  <!-- Mode Switcher Panel (NPC Mode vs Online Mode) -->
+  <div id="aw-mode-panel" class="hidden glass-panel w-72 sm:w-80 rounded-2xl p-3.5 border border-emerald-400/40 shadow-2xl">
+    <div class="flex items-center justify-between mb-2">
+      <span class="font-anime font-black text-sm text-emerald-300">SELECT GAME MODE</span>
+      <span id="aw-active-mode-badge" class="text-[10px] font-anime px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">NPC MODE</span>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="aw-select-npc" class="text-left p-2.5 rounded-xl bg-slate-900/90 border-2 border-emerald-400 transition hover:bg-slate-800">
+        <div class="font-anime font-bold text-xs text-emerald-300">🤖 NPC MODE</div>
+        <div class="text-[9px] text-slate-400 leading-tight mt-1">Solo waves vs red humanoids &amp; bosses.</div>
+      </button>
+      <button id="aw-select-online" class="text-left p-2.5 rounded-xl bg-slate-900/90 border-2 border-white/10 transition hover:bg-slate-800">
+        <div class="font-anime font-bold text-xs text-cyan-300">🌐 ONLINE MODE</div>
+        <div class="text-[9px] text-slate-400 leading-tight mt-1">Live players, clan [TAG]s, chat &amp; map votes.</div>
+      </button>
+    </div>
+    <div id="aw-mode-desc" class="text-[10px] text-slate-400 mt-2 text-center font-anime">Currently playing Solo NPC Waves</div>
+  </div>
+
+  <!-- Clan Tab Panel (Leaderboard, Create/Join, Leader Requests, Clan Chat) -->
+  <div id="aw-clan-panel" class="hidden glass-panel w-80 sm:w-96 rounded-2xl p-3.5 border border-fuchsia-400/40 shadow-2xl flex flex-col gap-2.5 max-h-[82vh] overflow-y-auto">
+    <div class="flex items-center justify-between">
+      <span class="font-anime font-black text-sm text-fuchsia-300">CLAN HUB</span>
+      <span id="aw-my-clan-badge" class="text-[10px] font-anime px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-white/10">NO CLAN</span>
+    </div>
+
+    <!-- Clan Sub-Tabs -->
+    <div class="grid grid-cols-3 gap-1 bg-slate-950/60 p-1 rounded-xl border border-white/10 text-[10px] font-anime">
+      <button data-ctab="overview" class="aw-ctab py-1 rounded-lg bg-fuchsia-500/30 text-fuchsia-200 font-bold">MY CLAN</button>
+      <button data-ctab="leaderboard" class="aw-ctab py-1 rounded-lg text-slate-400 hover:text-white">RANKINGS</button>
+      <button data-ctab="chat" class="aw-ctab py-1 rounded-lg text-slate-400 hover:text-white">CLAN CHAT</button>
+    </div>
+
+    <!-- Sub-Tab 1: Overview / Create / Join / Leader Requests -->
+    <div id="aw-ctab-overview" class="flex flex-col gap-2 text-xs">
+      <div id="aw-clan-auth-warn" class="hidden p-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px]">
+        Log in on the Main Menu to create or join a clan.
+      </div>
+
+      <!-- Shown when NOT in a clan -->
+      <div id="aw-no-clan-view" class="flex flex-col gap-2">
+        <form id="aw-create-clan-form" class="p-2.5 rounded-xl bg-slate-900/90 border border-white/10 flex flex-col gap-1.5">
+          <div class="font-anime font-bold text-[11px] text-fuchsia-300">CREATE A CLAN</div>
+          <div class="flex gap-1.5">
+            <input id="aw-clan-name" type="text" maxlength="18" placeholder="Clan Name"
+              class="flex-1 px-2 py-1 rounded-lg bg-slate-950 border border-white/20 text-xs text-white focus:outline-none focus:border-fuchsia-400">
+            <input id="aw-clan-tag" type="text" maxlength="4" placeholder="TAG"
+              class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-white/20 text-xs text-white uppercase font-anime focus:outline-none focus:border-fuchsia-400">
+          </div>
+          <button type="submit" class="w-full py-1.5 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-anime font-bold text-xs">CREATE CLAN</button>
+        </form>
+        <div class="p-2.5 rounded-xl bg-slate-900/90 border border-white/10">
+          <div class="font-anime font-bold text-[11px] text-cyan-300 mb-1.5">REQUEST TO JOIN</div>
+          <div id="aw-join-clan-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Shown when IN a clan -->
+      <div id="aw-in-clan-view" class="hidden flex flex-col gap-2">
+        <div class="p-2.5 rounded-xl bg-slate-900/90 border border-fuchsia-400/30">
+          <div class="flex items-center justify-between">
+            <div class="font-anime font-black text-sm text-white"><span id="aw-clan-display-tag" class="text-fuchsia-400">[TAG]</span> <span id="aw-clan-display-name">CLAN</span></div>
+            <button id="aw-leave-clan-btn" class="text-[9px] font-anime px-2 py-0.5 rounded bg-rose-600/80 hover:bg-rose-500 text-white">LEAVE</button>
+          </div>
+          <div class="text-[10px] text-slate-400 mt-0.5">Leader: <span id="aw-clan-leader" class="text-amber-300 font-bold">---</span> &bull; Score: <span id="aw-clan-score" class="text-cyan-300 font-bold">0</span></div>
+          <div id="aw-clan-members" class="flex flex-wrap gap-1 mt-2 text-[10px] font-anime"></div>
+        </div>
+
+        <!-- Leader-Only Pending Join Requests -->
+        <div id="aw-leader-requests-box" class="hidden p-2.5 rounded-xl bg-slate-900/90 border border-amber-400/30">
+          <div class="font-anime font-bold text-[11px] text-amber-300 mb-1.5">JOIN REQUESTS (LEADER)</div>
+          <div id="aw-requests-list" class="space-y-1.5 max-h-32 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub-Tab 2: Clan Leaderboard -->
+    <div id="aw-ctab-leaderboard" class="hidden flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 text-xs"></div>
+
+    <!-- Sub-Tab 3: Clan Chat -->
+    <div id="aw-ctab-chat" class="hidden flex flex-col gap-2">
+      <div id="aw-clan-chat-messages" class="h-44 overflow-y-auto space-y-1.5 pr-1 text-xs bg-slate-950/40 rounded-lg p-2 border border-white/5">
+        <div class="text-slate-400 text-[11px] italic">Join a clan to chat with your members!</div>
+      </div>
+      <form id="aw-clan-chat-form" class="flex gap-1.5">
+        <input id="aw-clan-chat-input" type="text" maxlength="120" placeholder="Clan message..."
+          class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-white/20 text-xs text-white focus:outline-none focus:border-fuchsia-400">
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-anime font-bold text-xs">SEND</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4-Map Voting Panel -->
+  <div id="aw-map-panel" class="hidden glass-panel w-72 sm:w-80 rounded-2xl p-3.5 border border-amber-400/40 shadow-2xl">
+    <div class="flex items-center justify-between mb-2">
+      <span class="font-anime font-black text-sm text-amber-300">VOTE NEXT MAP</span>
+      <span id="aw-active-map-badge" class="text-[10px] font-anime px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-white/10">NEON TOKYO</span>
+    </div>
+    <div id="aw-map-grid" class="grid grid-cols-2 gap-2">
+      <!-- Populated by JS -->
+    </div>
+    <div id="aw-map-status" class="text-[10px] text-slate-400 mt-2 text-center font-anime">Click a map to cast your vote</div>
+  </div>
+
+  <!-- Live Online Chat & Players Panel -->
+  <div id="aw-chat-panel" class="hidden glass-panel w-72 sm:w-80 rounded-2xl p-3.5 border border-cyan-400/40 shadow-2xl flex flex-col gap-2">
+    <div class="flex items-center justify-between">
+      <span class="font-anime font-black text-sm text-cyan-300">LIVE ARENA CHAT</span>
+      <span id="aw-conn-badge" class="text-[9px] font-anime px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">CONNECTING...</span>
+    </div>
+
+    <!-- Online Players Strip -->
+    <div id="aw-players-list" class="flex flex-wrap gap-1 max-h-14 overflow-y-auto pb-1 border-b border-white/10 text-[10px] font-anime">
+      <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">You</span>
+    </div>
+
+    <!-- Messages Feed -->
+    <div id="aw-chat-messages" class="h-44 overflow-y-auto space-y-1.5 pr-1 text-xs">
+      <div class="text-slate-400 text-[11px] italic">Welcome to ANIMEWATCH Online! Press Enter to send.</div>
+    </div>
+
+    <!-- Chat Input -->
+    <form id="aw-chat-form" class="flex gap-1.5">
+      <input id="aw-chat-input" type="text" maxlength="120" placeholder="Say something..."
+        class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-white/20 text-xs text-white focus:outline-none focus:border-cyan-400">
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-anime font-bold text-xs">SEND</button>
+    </form>
+  </div>
+</div>
+
+<!-- Firebase Online Gameplay, Chat & 4-Map Voting Module -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import {
+    getFirestore, collection, doc, setDoc, addDoc, onSnapshot, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  // -------------------------------------------------------------------------
+  // 1. 4 DISTINCT MAPS DEFINITION
+  // -------------------------------------------------------------------------
+  const AW_MAPS = [
+    { id: 'neon_tokyo',     name: 'Neon Tokyo',     icon: '🌃', bg: '#0f172a', fog: '#0f172a', accent: '#22d3ee', desc: 'Cyber grid & sky-blue glow' },
+    { id: 'crimson_shrine', name: 'Crimson Shrine', icon: '⛩️', bg: '#1a0a0e', fog: '#1a0a0e', accent: '#f43f5e', desc: 'Blood moon & torii embers' },
+    { id: 'hollow_void',    name: 'Hollow Void',    icon: '🌌', bg: '#140c24', fog: '#140c24', accent: '#a855f7', desc: 'Deep purple spatial domain' },
+    { id: 'colossus_quarry',name: 'Colossus Quarry',icon: '🌋', bg: '#1c1208', fog: '#1c1208', accent: '#f59e0b', desc: 'Scorched amber wasteland' }
+  ];
+
+  let activeMapId = 'neon_tokyo';
+  const localVotes = {}; // Fallback vote tracker when offline
+  let awMode = 'npc'; // 'npc' | 'online' (kept strictly separate)
+
+  // -------------------------------------------------------------------------
+  // 2. UI TOGGLES (MODE, CLAN, MAPS, CHAT)
+  // -------------------------------------------------------------------------
+  const modePanel = document.getElementById('aw-mode-panel');
+  const clanPanel = document.getElementById('aw-clan-panel');
+  const mapPanel = document.getElementById('aw-map-panel');
+  const chatPanel = document.getElementById('aw-chat-panel');
+
+  function togglePanel(target) {
+    [modePanel, clanPanel, mapPanel, chatPanel].forEach(p => {
+      if (p === target) p.classList.toggle('hidden');
+      else p.classList.add('hidden');
+    });
+  }
+
+  document.getElementById('aw-btn-mode').addEventListener('click', () => togglePanel(modePanel));
+  document.getElementById('aw-btn-clan').addEventListener('click', () => { togglePanel(clanPanel); renderClanUI(); });
+  document.getElementById('aw-btn-maps').addEventListener('click', () => togglePanel(mapPanel));
+  document.getElementById('aw-btn-chat').addEventListener('click', () => togglePanel(chatPanel));
+
+  function setGameMode(newMode) {
+    awMode = newMode;
+    const isOnline = awMode === 'online';
+    const modeBtn = document.getElementById('aw-btn-mode');
+    const badge = document.getElementById('aw-active-mode-badge');
+    const desc = document.getElementById('aw-mode-desc');
+    const npcCard = document.getElementById('aw-select-npc');
+    const onlineCard = document.getElementById('aw-select-online');
+
+    modeBtn.textContent = isOnline ? '🌐 ONLINE MODE' : '🤖 NPC MODE';
+    modeBtn.className = `glass-panel px-3 py-1.5 rounded-xl text-xs font-anime font-bold border hover:bg-slate-800 transition ${isOnline ? 'text-cyan-300 border-cyan-400/40' : 'text-emerald-300 border-emerald-400/40'}`;
+    badge.textContent = isOnline ? 'ONLINE MODE' : 'NPC MODE';
+    badge.className = `text-[10px] font-anime px-2 py-0.5 rounded border ${isOnline ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'}`;
+    desc.textContent = isOnline ? 'Online Mode active — Clan [TAG]s & live chat enabled!' : 'Currently playing Solo NPC Waves';
+
+    npcCard.classList.toggle('border-emerald-400', !isOnline);
+    npcCard.classList.toggle('border-white/10', isOnline);
+    onlineCard.classList.toggle('border-cyan-400', isOnline);
+    onlineCard.classList.toggle('border-white/10', !isOnline);
+
+    // Toggle online-only controls visibility
+    document.getElementById('aw-btn-maps').classList.toggle('opacity-50', !isOnline);
+    document.getElementById('aw-btn-chat').classList.toggle('opacity-50', !isOnline);
+    if (isOnline) appendChatMessage('SYSTEM', `${getDisplayName()} entered Online Mode!`, true);
+  }
+  document.getElementById('aw-select-npc').addEventListener('click', () => setGameMode('npc'));
+  document.getElementById('aw-select-online').addEventListener('click', () => setGameMode('online'));
+
+  // Helper to grab the player's current username from your existing HUD/LocalStorage
+  function getPlayerName() {
+    const hudEl = document.getElementById('hud-user');
+    if (hudEl && hudEl.textContent && hudEl.textContent.trim() !== '') return hudEl.textContent.trim();
+    try { return localStorage.getItem('animewatch_current_user') || 'GUEST'; }
+    catch { return 'GUEST'; }
+  }
+  function isLoggedIn() {
+    try { return !!localStorage.getItem('animewatch_current_user'); } catch { return false; }
+  }
+
+  // -------------------------------------------------------------------------
+  // 2B. CLAN SYSTEM (Create, Join Request, Leader Accept, Clan Tag & Chat)
+  // -------------------------------------------------------------------------
+  const CLANS_KEY = 'animewatch_clans_v1';
+  let clans = {};
+  function loadClans() {
+    try { clans = JSON.parse(localStorage.getItem(CLANS_KEY) || '{}') || {}; }
+    catch { clans = {}; }
+  }
+  function saveClans() {
+    try { localStorage.setItem(CLANS_KEY, JSON.stringify(clans)); } catch {}
+  }
+  function getUserClan(username) {
+    return Object.values(clans).find(c => c.members && c.members.includes(username)) || null;
+  }
+  function getDisplayName() {
+    const name = getPlayerName();
+    const clan = getUserClan(name);
+    if (awMode === 'online' && clan) return `[${clan.tag}] ${name}`;
+    return name;
+  }
+
+  // Sub-tab switching
+  document.querySelectorAll('.aw-ctab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.ctab;
+      document.querySelectorAll('.aw-ctab').forEach(b => {
+        b.className = 'aw-ctab py-1 rounded-lg text-slate-400 hover:text-white';
+      });
+      btn.className = 'aw-ctab py-1 rounded-lg bg-fuchsia-500/30 text-fuchsia-200 font-bold';
+      ['overview', 'leaderboard', 'chat'].forEach(t => {
+        document.getElementById('aw-ctab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      renderClanUI();
+    });
+  });
+
+  function renderClanUI() {
+    loadClans();
+    const me = getPlayerName();
+    const logged = isLoggedIn();
+    const myClan = getUserClan(me);
+
+    document.getElementById('aw-clan-auth-warn').classList.toggle('hidden', logged);
+    document.getElementById('aw-my-clan-badge').textContent = myClan ? `[${myClan.tag}]` : 'NO CLAN';
+    document.getElementById('aw-my-clan-badge').className = `text-[10px] font-anime px-2 py-0.5 rounded border ${myClan ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/30' : 'bg-slate-800 text-slate-300 border-white/10'}`;
+
+    document.getElementById('aw-no-clan-view').classList.toggle('hidden', !!myClan);
+    document.getElementById('aw-in-clan-view').classList.toggle('hidden', !myClan);
+
+    // Joinable clan list
+    const joinList = document.getElementById('aw-join-clan-list');
+    const allClans = Object.values(clans);
+    if (!allClans.length) {
+      joinList.innerHTML = '<div class="text-[10px] text-slate-400 italic">No clans yet. Be the first to create one!</div>';
+    } else {
+      joinList.innerHTML = allClans.map(c => {
+        const requested = c.requests && c.requests.includes(me);
+        return `
+          <div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-950/70 border border-white/10">
+            <div class="truncate">
+              <span class="font-anime font-bold text-fuchsia-300">[${escapeHtml(c.tag)}]</span>
+              <span class="text-white font-semibold ml-1">${escapeHtml(c.name)}</span>
+              <div class="text-[9px] text-slate-400">${(c.members || []).length} members &bull; Leader: ${escapeHtml(c.leader)}</div>
+            </div>
+            <button data-req-clan="${escapeHtml(c.id)}" ${requested || !logged ? 'disabled' : ''}
+              class="aw-req-btn px-2 py-1 rounded text-[10px] font-anime font-bold ${requested ? 'bg-slate-700 text-slate-300' : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'}">
+              ${requested ? 'PENDING' : 'REQUEST'}
+            </button>
+          </div>
+        `;
+      }).join('');
+      joinList.querySelectorAll('.aw-req-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          const c = clans[b.dataset.reqClan];
+          if (!c || !logged) return;
+          c.requests = c.requests || [];
+          if (!c.requests.includes(me)) c.requests.push(me);
+          saveClans();
+          renderClanUI();
+        });
+      });
+    }
+
+    // In-clan view
+    if (myClan) {
+      document.getElementById('aw-clan-display-tag').textContent = `[${myClan.tag}]`;
+      document.getElementById('aw-clan-display-name').textContent = myClan.name;
+      document.getElementById('aw-clan-leader').textContent = myClan.leader;
+      document.getElementById('aw-clan-score').textContent = myClan.score || 0;
+      document.getElementById('aw-clan-members').innerHTML = (myClan.members || []).map(m =>
+        `<span class="px-2 py-0.5 rounded bg-slate-800 border ${m === myClan.leader ? 'border-amber-400 text-amber-300' : 'border-white/10 text-slate-200'}">${m === myClan.leader ? '👑 ' : ''}${escapeHtml(m)}</span>`
+      ).join('');
+
+      const isLeader = myClan.leader === me;
+      const reqBox = document.getElementById('aw-leader-requests-box');
+      reqBox.classList.toggle('hidden', !isLeader);
+      if (isLeader) {
+        const reqs = myClan.requests || [];
+        const reqList = document.getElementById('aw-requests-list');
+        reqList.innerHTML = reqs.length ? reqs.map(u => `
+          <div class="flex items-center justify-between px-2 py-1 rounded bg-slate-950/70 border border-white/10">
+            <span class="font-bold text-white">${escapeHtml(u)}</span>
+            <div class="flex gap-1">
+              <button data-accept="${escapeHtml(u)}" class="aw-acc-btn px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-anime font-bold text-[10px]">ACCEPT</button>
+              <button data-deny="${escapeHtml(u)}" class="aw-den-btn px-2 py-0.5 rounded bg-rose-600 text-white font-anime font-bold text-[10px]">DENY</button>
+            </div>
+          </div>
+        `).join('') : '<div class="text-[10px] text-slate-400 italic">No pending join requests.</div>';
+
+        reqList.querySelectorAll('.aw-acc-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const u = b.dataset.accept;
+            myClan.requests = (myClan.requests || []).filter(x => x !== u);
+            if (!myClan.members.includes(u)) myClan.members.push(u);
+            myClan.chat = myClan.chat || [];
+            myClan.chat.push({ sender: 'SYSTEM', text: `${u} joined the clan!`, sys: true });
+            saveClans();
+            renderClanUI();
+          });
+        });
+        reqList.querySelectorAll('.aw-den-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const u = b.dataset.deny;
+            myClan.requests = (myClan.requests || []).filter(x => x !== u);
+            saveClans();
+            renderClanUI();
+          });
+        });
+      }
+
+      // Render Clan Chat
+      const cChatBox = document.getElementById('aw-clan-chat-messages');
+      const msgs = myClan.chat || [];
+      cChatBox.innerHTML = msgs.length ? msgs.slice(-40).map(m =>
+        m.sys
+          ? `<div class="text-[10px] font-anime text-amber-300 bg-amber-500/10 rounded px-2 py-0.5">${escapeHtml(m.text)}</div>`
+          : `<div class="bg-slate-900/80 rounded px-2 py-1 border border-white/5 break-words"><span class="font-anime font-bold text-fuchsia-300 mr-1">${escapeHtml(m.sender)}:</span><span class="text-slate-100">${escapeHtml(m.text)}</span></div>`
+      ).join('') : '<div class="text-[10px] text-slate-400 italic">No clan messages yet. Say hi!</div>';
+      cChatBox.scrollTop = cChatBox.scrollHeight;
+    }
+
+    // Clan Leaderboard
+    const lbBox = document.getElementById('aw-ctab-leaderboard');
+    const ranked = allClans.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+    lbBox.innerHTML = ranked.length ? ranked.map((c, i) => `
+      <div class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900/90 border ${myClan && myClan.id === c.id ? 'border-fuchsia-400' : 'border-white/10'}">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="font-anime font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">#${i + 1}</span>
+          <div class="truncate">
+            <div class="font-bold text-white truncate"><span class="text-fuchsia-400 font-anime">[${escapeHtml(c.tag)}]</span> ${escapeHtml(c.name)}</div>
+            <div class="text-[9px] text-slate-400">${(c.members || []).length} members &bull; Leader: ${escapeHtml(c.leader)}</div>
+          </div>
+        </div>
+        <div class="font-anime font-black text-cyan-300">${c.score || 0}</div>
+      </div>
+    `).join('') : '<div class="text-center text-slate-400 text-[11px] py-4">No clans ranked yet.</div>';
+  }
+
+  document.getElementById('aw-create-clan-form').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!isLoggedIn()) return;
+    const name = document.getElementById('aw-clan-name').value.trim();
+    const tag = document.getElementById('aw-clan-tag').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (name.length < 2 || tag.length < 2) return;
+    loadClans();
+    const id = 'clan_' + Date.now();
+    const me = getPlayerName();
+    clans[id] = { id, name, tag, leader: me, members: [me], requests: [], score: 0, chat: [{ sender: 'SYSTEM', text: `Clan [${tag}] ${name} created by ${me}!`, sys: true }] };
+    saveClans();
+    document.getElementById('aw-clan-name').value = '';
+    document.getElementById('aw-clan-tag').value = '';
+    renderClanUI();
+  });
+
+  document.getElementById('aw-leave-clan-btn').addEventListener('click', () => {
+    loadClans();
+    const me = getPlayerName();
+    const c = getUserClan(me);
+    if (!c) return;
+    c.members = c.members.filter(x => x !== me);
+    if (c.members.length === 0) delete clans[c.id];
+    else if (c.leader === me) c.leader = c.members[0];
+    saveClans();
+    renderClanUI();
+  });
+
+  document.getElementById('aw-clan-chat-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = document.getElementById('aw-clan-chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    loadClans();
+    const me = getPlayerName();
+    const c = getUserClan(me);
+    if (!c) return;
+    c.chat = c.chat || [];
+    c.chat.push({ sender: me, text, ts: Date.now() });
+    saveClans();
+    input.value = '';
+    renderClanUI();
+  });
+  document.getElementById('aw-clan-chat-input').addEventListener('keydown', e => e.stopPropagation());
+  document.getElementById('aw-clan-name').addEventListener('keydown', e => e.stopPropagation());
+  document.getElementById('aw-clan-tag').addEventListener('keydown', e => e.stopPropagation());
+
+  // -------------------------------------------------------------------------
+  // 3. FIREBASE INITIALIZATION (WITH OFFLINE FALLBACK)
+  // -------------------------------------------------------------------------
+  let db = null;
+  let user = null;
+  let appId = typeof __app_id !== 'undefined' ? __app_id : 'animewatch-default';
+  const connBadge = document.getElementById('aw-conn-badge');
+
+  function appendChatMessage(sender, text, isSystem = false) {
+    const box = document.getElementById('aw-chat-messages');
+    const div = document.createElement('div');
+    if (isSystem) {
+      div.className = 'text-[10px] font-anime text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-0.5';
+      div.textContent = text;
+    } else {
+      div.className = 'bg-slate-950/70 rounded-lg px-2 py-1 border border-white/5 break-words';
+      div.innerHTML = `<span class="font-anime font-bold text-cyan-300 mr-1">${escapeHtml(sender)}:</span><span class="text-slate-100">${escapeHtml(text)}</span>`;
+    }
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+  }
+
+  function applyMapTheme(mapId) {
+    const mapObj = AW_MAPS.find(m => m.id === mapId);
+    if (!mapObj) return;
+    activeMapId = mapId;
+    const badge = document.getElementById('aw-active-map-badge');
+    if (badge) badge.textContent = mapObj.name.toUpperCase();
+    document.body.style.background = mapObj.bg;
+    if (window.scene && window.THREE) {
+      window.scene.background = new window.THREE.Color(mapObj.bg);
+      if (window.scene.fog) window.scene.fog.color = new window.THREE.Color(mapObj.fog);
+    }
+  }
+
+  function renderMapGrid(counts = {}) {
+    const grid = document.getElementById('aw-map-grid');
+    if (!grid) return;
+    grid.innerHTML = AW_MAPS.map(m => {
+      const votes = counts[m.id] || 0;
+      const isActive = m.id === activeMapId;
+      return `
+        <button data-map-id="${m.id}" class="aw-map-btn text-left p-2 rounded-xl bg-slate-900/90 border-2 ${isActive ? 'border-amber-400' : 'border-white/10'} hover:bg-slate-800 transition">
+          <div class="flex items-center justify-between">
+            <span class="text-sm">${m.icon}</span>
+            <span class="text-[10px] font-anime px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">${votes}</span>
+          </div>
+          <div class="font-anime font-bold text-[11px] text-white mt-1 truncate">${escapeHtml(m.name)}</div>
+          <div class="text-[9px] text-slate-400 leading-tight">${escapeHtml(m.desc)}</div>
+        </button>
+      `;
+    }).join('');
+    grid.querySelectorAll('.aw-map-btn').forEach(btn => {
+      btn.addEventListener('click', () => castMapVote(btn.dataset.mapId));
+    });
+  }
+
+  async function castMapVote(mapId) {
+    const mapObj = AW_MAPS.find(m => m.id === mapId);
+    if (!mapObj) return;
+    document.getElementById('aw-map-status').textContent = `You voted for ${mapObj.name}!`;
+
+    if (db && user) {
+      try {
+        const voteRef = doc(db, 'artifacts', appId, 'public', 'data', 'aw_map_votes', user.uid);
+        await setDoc(voteRef, { mapId, name: getPlayerName(), updatedAt: Date.now() });
+        return;
+      } catch (e) {}
+    }
+
+    // Offline fallback
+    localVotes[getPlayerName()] = mapId;
+    const counts = {};
+    Object.values(localVotes).forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+    renderMapGrid(counts);
+    applyMapTheme(mapId);
+    appendChatMessage('SYSTEM', `Map switched to ${mapObj.name} (Offline Mode)`, true);
+  }
+
+  async function initOnline() {
+    applyMapTheme(activeMapId);
+    renderMapGrid({});
+
+    if (typeof __firebase_config === 'undefined') {
+      connBadge.textContent = 'LOCAL MODE';
+      connBadge.className = 'text-[9px] font-anime px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      return;
+    }
+
+    try {
+      const firebaseConfig = JSON.parse(__firebase_config);
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      db = getFirestore(app);
+
+      // RULE 3: Authenticate FIRST before any Firestore queries
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+      user = auth.currentUser;
+      if (!user) return;
+
+      connBadge.textContent = 'ONLINE';
+      connBadge.className = 'text-[9px] font-anime px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+
+      // RULE 1 & 2: Strict paths, simple collection() queries
+      const playersCol = collection(db, 'artifacts', appId, 'public', 'data', 'aw_players');
+      const chatCol = collection(db, 'artifacts', appId, 'public', 'data', 'aw_chat');
+      const votesCol = collection(db, 'artifacts', appId, 'public', 'data', 'aw_map_votes');
+
+      // Heartbeat presence sync (every 3s)
+      const sendPresence = () => {
+        if (!user) return;
+        const scoreEl = document.getElementById('hud-score');
+        const heroEl = document.getElementById('hud-hero-name');
+        const curScore = scoreEl ? parseInt(scoreEl.textContent || '0', 10) : 0;
+        const myClan = getUserClan(getPlayerName());
+        if (myClan && curScore > (myClan.score || 0)) {
+          myClan.score = curScore;
+          saveClans();
+        }
+        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'aw_players', user.uid), {
+          uid: user.uid,
+          name: getDisplayName(),
+          hero: heroEl ? heroEl.textContent : 'SHINOBI',
+          score: curScore,
+          mode: awMode,
+          lastSeen: Date.now()
+        }).catch(() => {});
+      };
+      sendPresence();
+      setInterval(sendPresence, 3000);
+
+      // Listen to online players
+      onSnapshot(playersCol, snap => {
+        const now = Date.now();
+        const active = [];
+        snap.forEach(d => {
+          const data = d.data();
+          if (now - (data.lastSeen || 0) < 15000) active.push(data);
+        });
+        active.sort((a, b) => (b.score || 0) - (a.score || 0));
+        document.getElementById('aw-online-count').textContent = Math.max(1, active.length);
+        document.getElementById('aw-players-list').innerHTML = active.map(p =>
+          `<span class="px-2 py-0.5 rounded bg-slate-800 border border-white/10 text-cyan-200">${escapeHtml(p.name)} <b class="text-amber-300">${p.score || 0}</b></span>`
+        ).join('') || '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">You</span>';
+      }, err => console.debug('players snapshot error', err));
+
+      // Listen to chat messages (sort in JS memory per RULE 2)
+      onSnapshot(chatCol, snap => {
+        const msgs = [];
+        snap.forEach(d => msgs.push(d.data()));
+        msgs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        const box = document.getElementById('aw-chat-messages');
+        box.innerHTML = '';
+        msgs.slice(-40).forEach(m => appendChatMessage(m.sender || 'GUEST', m.text || ''));
+      }, err => console.debug('chat snapshot error', err));
+
+      // Listen to 4-map votes & auto-apply winning map
+      onSnapshot(votesCol, snap => {
+        const counts = {};
+        snap.forEach(d => {
+          const mid = d.data().mapId;
+          if (mid) counts[mid] = (counts[mid] || 0) + 1;
+        });
+        renderMapGrid(counts);
+
+        let topMap = null;
+        let topCount = 0;
+        Object.entries(counts).forEach(([mid, c]) => {
+          if (c > topCount) { topCount = c; topMap = mid; }
+        });
+        if (topMap && topMap !== activeMapId) {
+          applyMapTheme(topMap);
+          const m = AW_MAPS.find(x => x.id === topMap);
+          if (m) appendChatMessage('SYSTEM', `Winning map: ${m.name} (${topCount} votes)`, true);
+        }
+      }, err => console.debug('votes snapshot error', err));
+
+    } catch (err) {
+      connBadge.textContent = 'LOCAL MODE';
+      connBadge.className = 'text-[9px] font-anime px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30';
+    }
+  }
+
+  // Send chat message
+  document.getElementById('aw-chat-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = document.getElementById('aw-chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    const sender = getDisplayName();
+
+    if (db && user) {
+      try {
+        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'aw_chat'), {
+          sender, text, createdAt: Date.now()
+        });
+        return;
+      } catch (err) {}
+    }
+    appendChatMessage(sender, text);
+  });
+
+  // Prevent WASD/Q/E/Z/X/C/V game hotkeys from firing while typing in chat
+  document.getElementById('aw-chat-input').addEventListener('keydown', e => {
+    e.stopPropagation();
+  });
+
+  initOnline();
+</script>
+
+<script>
+  window.AW_FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID"
+  };
+</script>
